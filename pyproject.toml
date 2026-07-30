@@ -1,0 +1,17 @@
+[project]
+name = "asi-proxy-phase-skill-development"
+version = "1.1.0"
+description = "Development and validation environment for the ASI-Proxy Phase Agent Skill"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[dependency-groups]
+dev = [
+  "jsonschema>=4.25,<5",
+  "pyyaml>=6.0,<7",
+  "skills-ref @ git+https://github.com/agentskills/agentskills.git@38a2ff82958afee88dadf4831509e6f7e9d8ef4e#subdirectory=skills-ref",
+]
+
+[tool.uv]
+package = false

@@ -254,6 +254,35 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "const": "bounded"
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "then": {
+            "required": [
+              "lower_bound",
+              "upper_bound"
+            ],
+            "properties": {
+              "lower_bound": {
+                "type": "number"
+              },
+              "upper_bound": {
+                "type": "number"
+              },
+              "evidence_refs": {
+                "minItems": 1
+              }
+            }
+          }
         }
       ]
     },
@@ -431,7 +460,92 @@
             "null"
           ]
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "candidate_regime": {
+                "const": true
+              }
+            },
+            "required": [
+              "candidate_regime"
+            ]
+          },
+          "then": {
+            "properties": {
+              "conditions": {
+                "properties": {
+                  "phase_readiness": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  },
+                  "capability_reproduction": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  },
+                  "residual_ratio": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  },
+                  "verification_coverage": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  },
+                  "resource_floor": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  },
+                  "critical_unknowns": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  },
+                  "hold_period": {
+                    "properties": {
+                      "status": {
+                        "const": "pass"
+                      }
+                    }
+                  }
+                }
+              },
+              "unknowns": {
+                "not": {
+                  "contains": {
+                    "properties": {
+                      "critical": {
+                        "const": true
+                      }
+                    },
+                    "required": [
+                      "critical"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
     },
     "paperSource": {
       "type": "object",

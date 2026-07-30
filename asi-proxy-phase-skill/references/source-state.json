@@ -47,9 +47,17 @@
   "public_repositories": {
     "owner": "kadubon",
     "source_api": "https://api.github.com/users/kadubon/repos?per_page=100&type=public&sort=full_name",
-    "observed_at": "2026-07-30",
+    "observed_at": "2026-07-30T10:40:06+09:00",
+    "observed_public_repository_count": 54,
+    "upstream_source_count": 53,
     "records": 53,
     "private_repositories_included": false,
+    "derivative_exclusions": [
+      {
+        "name": "asi-proxy-phase-skill",
+        "reason": "This repository is the derived skill itself, not an upstream research source."
+      }
+    ],
     "pin_policy": "Each record uses the public repository default branch and its full HEAD SHA.",
     "semantic_review_policy": "Repository roles and phase mappings are original navigation aids and are not empirical effect estimates."
   },
@@ -57,12 +65,12 @@
     "catalog_sha256": "8f6ebebf1c783616faa50a27d8353ba89a2e170184d3aedf4bdbc032f365cd23",
     "papers_parquet_sha256": "0b0a47f73ec586fa3c01110b91db48cc6cdbda02c91a0bc3880d23e283dbd7d0",
     "archive_only_parquet_sha256": "77890fa05f26ccbb57f2ea5b6840b7d5c8fdbdd83d8c6d1a8cc52fad7bb15cad",
-    "derived_papers_jsonl_sha256": "acae42b6b4b5c501aea5c80eb306d2a27b8407b630ff905bb52fcb111a50691b",
+    "derived_papers_jsonl_sha256": "f93a83b99ae57a3fd0e26b89ab255186bf56202f241e521d7753aa476411ce69",
     "repositories_json_sha256": "72bb98dbcc32b7ae252c7d45cadb94f6b488db6b511137190c6e5437cc480c7e"
   },
   "derivation": {
     "summary_policy": "Extract the first sentence of the catalog abstract and truncate only at a word boundary when it exceeds 480 characters.",
-    "classification_policy": "Assign controlled themes, method terms, and phase-dimension routing hints through deterministic case-insensitive term matches over title, abstract, and catalog keywords.",
+    "classification_policy": "legacy_heuristic_pending_review: controlled themes, method terms, and phase-dimension routing hints were assigned through deterministic case-insensitive term matches over title, abstract, and catalog keywords; use them only as provisional discovery hints until the versioned v1.1 routing audit is complete.",
     "repository_link_policy": "Link only public kadubon repositories with a distinctive title or named-framework correspondence; an empty list means no sufficiently direct correspondence was encoded.",
     "archive_policy": "Do not infer or assert a DOI for archive-only records. Preserve archive and TeX hashes, content status, and source quality flags.",
     "evidential_boundary": "Summaries and routing labels support discovery only. They are not peer review, replication, empirical validation, or evidence of an ASI or phase transition."

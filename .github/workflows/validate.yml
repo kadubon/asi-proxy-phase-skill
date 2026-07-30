@@ -10,32 +10,97 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - windows-latest
+          - macos-latest
+        python:
+          - "3.11"
+          - "3.13"
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
 
-      - uses: actions/setup-python@v5
+      - name: Install uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
         with:
-          python-version: "3.13"
+          version: "0.11.28"
+          enable-cache: true
 
-      - name: Install the official Agent Skills validator
-        run: >-
-          python -m pip install
-          "skills-ref @ git+https://github.com/agentskills/agentskills.git@38a2ff82958afee88dadf4831509e6f7e9d8ef4e#subdirectory=skills-ref"
+      - name: Synchronize the frozen development environment
+        run: uv sync --frozen --managed-python --python ${{ matrix.python }}
 
-      - name: Validate Agent Skills specification
-        run: skills-ref validate asi-proxy-phase-skill
+      - name: Validate the Agent Skills specification
+        run: uv run --frozen skills-ref validate asi-proxy-phase-skill
 
-      - name: Run bundle tests
-        run: python -m unittest discover -s tests -v
+      - name: Run the skill-creator quick validator
+        run: uv run --frozen python tools/quick_validate.py asi-proxy-phase-skill
 
-      - name: Smoke-test bundled scripts
-        working-directory: asi-proxy-phase-skill
-        run: |
-          python scripts/query_sources.py --query "verification provenance" --kind all --limit 3
-          python scripts/validate_packet.py assets/intervention-packet.example.json
+      - name: Run unit and integration tests
+        run: uv run --frozen python -m unittest discover -s tests -v
 
       - name: Compile scripts
-        run: python -m compileall -q asi-proxy-phase-skill/scripts tests
+        run: uv run --frozen python -m compileall -q asi-proxy-phase-skill/scripts tools tests
+
+      - name: Smoke-test the installed runtime path
+        working-directory: asi-proxy-phase-skill
+        run: |
+          uv run --managed-python --python ${{ matrix.python }} --script scripts/doctor.py
+          uv run --managed-python --python ${{ matrix.python }} --script scripts/query_sources.py --query "verification provenance" --kind all --limit 3
+          uv run --managed-python --python ${{ matrix.python }} --script scripts/validate_packet.py assets/intervention-packet.example.json
+
+      - name: Require a clean worktree after read-only commands
+        run: git diff --exit-code
+
+  release-artifact:
+    name: Verify deterministic release artifact
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@d0d8abe699bfb85fec6de9f7adb5ae17292296ff
+        with:
+          version: "0.11.28"
+          enable-cache: true
+
+      - name: Synchronize the frozen development environment
+        run: uv sync --frozen --managed-python --python 3.11
+
+      - name: Build twice and compare
+        run: |
+          uv run --frozen python tools/build_release.py --version v1.0.1 --output-dir dist-a
+          uv run --frozen python tools/build_release.py --version v1.0.1 --output-dir dist-b
+          cmp dist-a/asi-proxy-phase-skill-v1.0.1.zip dist-b/asi-proxy-phase-skill-v1.0.1.zip
+
+      - name: Validate the extracted skill as installed
+        run: |
+          mkdir -p "release install/.agents/skills"
+          unzip -q dist-a/asi-proxy-phase-skill-v1.0.1.zip -d "release install/.agents/skills"
+          cd "release install/.agents/skills/asi-proxy-phase-skill"
+          uv run --managed-python --python 3.11 --script scripts/doctor.py
+          uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "verification provenance" --kind all --limit 2
+          uv run --managed-python --python 3.11 --script scripts/validate_packet.py assets/intervention-packet.example.json
+          uv run --frozen --project ../../../.. skills-ref validate "$(pwd)"
+
+      - name: Upload verified release files
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: asi-proxy-phase-skill-v1.0.1
+          path: |
+            dist-a/asi-proxy-phase-skill-v1.0.1.zip
+            dist-a/asi-proxy-phase-skill-v1.0.1.zip.sha256
+          if-no-files-found: error

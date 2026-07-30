@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Validate an ASI-proxy intervention packet using only the Python standard library."""
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
+"""Validate an intervention packet against the bundled JSON Schema."""
 
 from __future__ import annotations
 
@@ -12,50 +16,24 @@ from pathlib import Path
 from typing import Any
 
 
-DIMENSIONS = (
-    "provenance_integrity",
-    "trust_quorum",
-    "temporal_integrity",
-    "structural_reachability",
-    "causal_formation",
-    "dimensional_consistency",
-    "exact_self_maintenance",
-    "finite_horizon_resource_persistence",
-    "target_bound_generative_catalysis",
-    "verification_capacity",
-    "effective_independence",
-    "coordination_protocol_integrity",
-    "perturbation_robustness",
-)
-ASSESSMENT_STATUSES = {"observed", "bounded", "unknown"}
-GATE_STATUSES = {"pass", "fail", "unknown"}
-GATE_NAMES = {
-    "phase_readiness",
-    "capability_reproduction",
-    "residual_ratio",
-    "verification_coverage",
-    "resource_floor",
-    "critical_unknowns",
-    "hold_period",
-}
-OUTCOME_STATUSES = {
-    "planned",
-    "improved",
-    "no_evidenced_improvement",
-    "halted",
-    "failed",
-    "inconclusive",
-}
+SKILL_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SCHEMA = SKILL_ROOT / "assets" / "intervention-packet.schema.json"
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description=(
-            "Validate the public intervention-packet interface, including the exact "
-            "13 simulator dimensions. No network or third-party package is used."
+            "Validate an ASI-proxy intervention packet with the bundled Draft 2020-12 "
+            "schema. The validator is offline and uses only the Python standard library."
         )
     )
-    parser.add_argument("packet", type=Path, help="Path to an intervention-packet JSON file.")
+    parser.add_argument("packet", type=Path, help="Intervention-packet JSON file.")
+    parser.add_argument(
+        "--schema",
+        type=Path,
+        default=DEFAULT_SCHEMA,
+        help="Schema path (default: the bundled public schema).",
+    )
     parser.add_argument("--pretty", action="store_true", help="Indent JSON output.")
     return parser.parse_args()
 
@@ -64,445 +42,235 @@ def emit(payload: Any, *, pretty: bool = False) -> None:
     json.dump(
         payload,
         sys.stdout,
-        ensure_ascii=False,
+        ensure_ascii=True,
         indent=2 if pretty else None,
         sort_keys=True,
     )
     sys.stdout.write("\n")
 
 
-def is_number(value: Any) -> bool:
-    return (
-        isinstance(value, (int, float))
-        and not isinstance(value, bool)
-        and math.isfinite(float(value))
-    )
+def json_equal(left: Any, right: Any) -> bool:
+    if isinstance(left, bool) or isinstance(right, bool):
+        return type(left) is type(right) and left == right
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return float(left) == float(right)
+    return type(left) is type(right) and left == right
 
 
-def require_object(
-    value: Any, path: str, errors: list[str]
-) -> dict[str, Any] | None:
+def json_type_matches(instance: Any, expected: str) -> bool:
+    return {
+        "null": instance is None,
+        "boolean": isinstance(instance, bool),
+        "object": isinstance(instance, dict),
+        "array": isinstance(instance, list),
+        "string": isinstance(instance, str),
+        "number": (
+            isinstance(instance, (int, float))
+            and not isinstance(instance, bool)
+            and math.isfinite(float(instance))
+        ),
+        "integer": isinstance(instance, int) and not isinstance(instance, bool),
+    }.get(expected, False)
+
+
+def pointer(root: dict[str, Any], reference: str) -> dict[str, Any]:
+    if not reference.startswith("#/"):
+        raise ValueError(f"unsupported non-local schema reference: {reference}")
+    value: Any = root
+    for token in reference[2:].split("/"):
+        token = token.replace("~1", "/").replace("~0", "~")
+        if not isinstance(value, dict) or token not in value:
+            raise ValueError(f"unresolved schema reference: {reference}")
+        value = value[token]
     if not isinstance(value, dict):
-        errors.append(f"{path}: expected object")
-        return None
+        raise ValueError(f"schema reference does not resolve to an object: {reference}")
     return value
 
 
-def require_list(value: Any, path: str, errors: list[str]) -> list[Any] | None:
-    if not isinstance(value, list):
-        errors.append(f"{path}: expected array")
-        return None
-    return value
+def child_path(path: str, key: str) -> str:
+    if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
+        return f"{path}.{key}"
+    return f"{path}[{json.dumps(key, ensure_ascii=True)}]"
 
 
-def require_nonempty_string(value: Any, path: str, errors: list[str]) -> None:
-    if not isinstance(value, str) or not value.strip():
-        errors.append(f"{path}: expected non-empty string")
+class SchemaValidator:
+    """Small Draft 2020-12 subset used by the public packet schema."""
 
+    def __init__(self, root_schema: dict[str, Any]):
+        self.root = root_schema
 
-def require_string_list(value: Any, path: str, errors: list[str]) -> list[str] | None:
-    items = require_list(value, path, errors)
-    if items is None:
-        return None
-    if any(not isinstance(item, str) or not item.strip() for item in items):
-        errors.append(f"{path}: every item must be a non-empty string")
-        return None
-    return items
+    def validate(
+        self, instance: Any, schema: dict[str, Any] | None = None, path: str = "$"
+    ) -> list[str]:
+        current = self.root if schema is None else schema
+        errors: list[str] = []
 
+        if "$ref" in current:
+            return self.validate(instance, pointer(self.root, current["$ref"]), path)
 
-def require_fields(
-    obj: dict[str, Any], fields: set[str], path: str, errors: list[str]
-) -> None:
-    for field in sorted(fields - set(obj)):
-        errors.append(f"{path}.{field}: required field is missing")
+        if "const" in current and not json_equal(instance, current["const"]):
+            errors.append(f"{path}: expected constant {current['const']!r}")
 
-
-def validate_phase_assessment(value: Any, errors: list[str]) -> None:
-    phase = require_object(value, "$.phase_assessment", errors)
-    if phase is None:
-        return
-    present = set(phase)
-    expected = set(DIMENSIONS)
-    for missing in sorted(expected - present):
-        errors.append(f"$.phase_assessment.{missing}: required dimension is missing")
-    for extra in sorted(present - expected):
-        errors.append(f"$.phase_assessment.{extra}: unknown dimension")
-    for dimension in DIMENSIONS:
-        if dimension not in phase:
-            continue
-        path = f"$.phase_assessment.{dimension}"
-        item = require_object(phase[dimension], path, errors)
-        if item is None:
-            continue
-        require_fields(item, {"status", "evidence_refs", "rationale"}, path, errors)
-        status = item.get("status")
-        if status not in ASSESSMENT_STATUSES:
-            errors.append(f"{path}.status: expected observed, bounded, or unknown")
-        evidence = require_string_list(item.get("evidence_refs"), f"{path}.evidence_refs", errors)
-        require_nonempty_string(item.get("rationale"), f"{path}.rationale", errors)
-        if status == "observed":
-            if not is_number(item.get("value")) or not 0 <= float(item["value"]) <= 1:
-                errors.append(f"{path}.value: observed status requires a number in [0, 1]")
-            if evidence == []:
-                errors.append(f"{path}.evidence_refs: observed status requires evidence")
-        elif status == "bounded":
-            bounds = [
-                item.get("lower_bound"),
-                item.get("upper_bound"),
-            ]
-            if not any(is_number(bound) for bound in bounds):
-                errors.append(f"{path}: bounded status requires lower_bound or upper_bound")
-            for label, bound in (
-                ("lower_bound", item.get("lower_bound")),
-                ("upper_bound", item.get("upper_bound")),
-            ):
-                if bound is not None and (
-                    not is_number(bound) or not 0 <= float(bound) <= 1
-                ):
-                    errors.append(f"{path}.{label}: expected null or a number in [0, 1]")
-            if (
-                is_number(item.get("lower_bound"))
-                and is_number(item.get("upper_bound"))
-                and float(item["lower_bound"]) > float(item["upper_bound"])
-            ):
-                errors.append(f"{path}: lower_bound must not exceed upper_bound")
-            if evidence == []:
-                errors.append(f"{path}.evidence_refs: bounded status requires evidence")
-        elif status == "unknown" and item.get("value") is not None:
-            errors.append(f"{path}.value: unknown status must not contain a numerical value")
-
-
-def validate_candidate_gate(value: Any, errors: list[str]) -> None:
-    gate = require_object(value, "$.candidate_gate", errors)
-    if gate is None:
-        return
-    require_fields(gate, {"conditions", "unknowns", "candidate_regime"}, "$.candidate_gate", errors)
-    conditions = require_object(gate.get("conditions"), "$.candidate_gate.conditions", errors)
-    if conditions is not None:
-        present = set(conditions)
-        for missing in sorted(GATE_NAMES - present):
-            errors.append(f"$.candidate_gate.conditions.{missing}: required gate is missing")
-        for extra in sorted(present - GATE_NAMES):
-            errors.append(f"$.candidate_gate.conditions.{extra}: unknown gate")
-        for name in sorted(GATE_NAMES & present):
-            path = f"$.candidate_gate.conditions.{name}"
-            item = require_object(conditions[name], path, errors)
-            if item is None:
-                continue
-            require_fields(item, {"status", "criterion", "evidence_refs", "rationale"}, path, errors)
-            if item.get("status") not in GATE_STATUSES:
-                errors.append(f"{path}.status: expected pass, fail, or unknown")
-            require_nonempty_string(item.get("criterion"), f"{path}.criterion", errors)
-            require_string_list(item.get("evidence_refs"), f"{path}.evidence_refs", errors)
-            require_nonempty_string(item.get("rationale"), f"{path}.rationale", errors)
-    unknowns = require_list(gate.get("unknowns"), "$.candidate_gate.unknowns", errors)
-    critical_unknown_exists = False
-    if unknowns is not None:
-        for index, value in enumerate(unknowns):
-            path = f"$.candidate_gate.unknowns[{index}]"
-            item = require_object(value, path, errors)
-            if item is None:
-                continue
-            require_fields(item, {"id", "description", "critical", "evidence_refs"}, path, errors)
-            require_nonempty_string(item.get("id"), f"{path}.id", errors)
-            require_nonempty_string(item.get("description"), f"{path}.description", errors)
-            if not isinstance(item.get("critical"), bool):
-                errors.append(f"{path}.critical: expected boolean")
-            elif item["critical"]:
-                critical_unknown_exists = True
-            require_string_list(item.get("evidence_refs"), f"{path}.evidence_refs", errors)
-    candidate = gate.get("candidate_regime")
-    if candidate is not None and not isinstance(candidate, bool):
-        errors.append("$.candidate_gate.candidate_regime: expected boolean or null")
-    if candidate is True:
-        if conditions is not None and any(
-            not isinstance(item, dict) or item.get("status") != "pass"
-            for item in conditions.values()
+        if "enum" in current and not any(
+            json_equal(instance, candidate) for candidate in current["enum"]
         ):
-            errors.append(
-                "$.candidate_gate.candidate_regime: true requires every condition to pass"
-            )
-        if critical_unknown_exists:
-            errors.append(
-                "$.candidate_gate.candidate_regime: true is incompatible with critical unknowns"
-            )
+            errors.append(f"{path}: value is not in the allowed enum")
 
+        expected_type = current.get("type")
+        if expected_type is not None:
+            expected = (
+                [expected_type] if isinstance(expected_type, str) else expected_type
+            )
+            if not isinstance(expected, list) or not all(
+                isinstance(item, str) for item in expected
+            ):
+                raise ValueError(f"{path}: invalid schema type declaration")
+            if not any(json_type_matches(instance, item) for item in expected):
+                errors.append(f"{path}: expected type {' or '.join(expected)}")
+                return errors
 
-def validate_sources(value: Any, errors: list[str]) -> None:
-    sources = require_object(value, "$.sources", errors)
-    if sources is None:
-        return
-    require_fields(sources, {"papers", "repositories"}, "$.sources", errors)
-    papers = require_list(sources.get("papers"), "$.sources.papers", errors)
-    if papers is not None:
-        for index, value in enumerate(papers):
-            path = f"$.sources.papers[{index}]"
-            item = require_object(value, path, errors)
-            if item is not None:
-                require_fields(item, {"doi", "catalog_sha256"}, path, errors)
-                require_nonempty_string(item.get("doi"), f"{path}.doi", errors)
-                require_nonempty_string(
-                    item.get("catalog_sha256"), f"{path}.catalog_sha256", errors
+        for subschema in current.get("allOf", []):
+            errors.extend(self.validate(instance, subschema, path))
+
+        if "oneOf" in current:
+            results = [
+                self.validate(instance, subschema, path)
+                for subschema in current["oneOf"]
+            ]
+            if sum(not result for result in results) != 1:
+                errors.append(f"{path}: expected exactly one oneOf branch to match")
+
+        if "anyOf" in current:
+            if not any(
+                not self.validate(instance, subschema, path)
+                for subschema in current["anyOf"]
+            ):
+                errors.append(f"{path}: expected at least one anyOf branch to match")
+
+        if "not" in current and not self.validate(instance, current["not"], path):
+            errors.append(f"{path}: value matches a prohibited schema")
+
+        if "if" in current:
+            condition_matches = not self.validate(instance, current["if"], path)
+            branch = current.get("then" if condition_matches else "else")
+            if isinstance(branch, dict):
+                errors.extend(self.validate(instance, branch, path))
+
+        if isinstance(instance, dict):
+            required = current.get("required", [])
+            for key in required:
+                if key not in instance:
+                    errors.append(f"{child_path(path, key)}: required property is missing")
+            properties = current.get("properties", {})
+            for key, value in instance.items():
+                if key in properties:
+                    errors.extend(
+                        self.validate(value, properties[key], child_path(path, key))
+                    )
+                elif current.get("additionalProperties") is False:
+                    errors.append(f"{child_path(path, key)}: unknown property")
+                elif isinstance(current.get("additionalProperties"), dict):
+                    errors.extend(
+                        self.validate(
+                            value,
+                            current["additionalProperties"],
+                            child_path(path, key),
+                        )
+                    )
+
+        if isinstance(instance, list):
+            if len(instance) < current.get("minItems", 0):
+                errors.append(
+                    f"{path}: expected at least {current['minItems']} array item(s)"
                 )
-                if isinstance(item.get("catalog_sha256"), str) and not re.fullmatch(
-                    r"[0-9a-f]{64}", item["catalog_sha256"]
+            if "maxItems" in current and len(instance) > current["maxItems"]:
+                errors.append(
+                    f"{path}: expected no more than {current['maxItems']} array item(s)"
+                )
+            item_schema = current.get("items")
+            if isinstance(item_schema, dict):
+                for index, value in enumerate(instance):
+                    errors.extend(
+                        self.validate(value, item_schema, f"{path}[{index}]")
+                    )
+            if current.get("uniqueItems"):
+                for index, value in enumerate(instance):
+                    if any(json_equal(value, prior) for prior in instance[:index]):
+                        errors.append(f"{path}[{index}]: duplicate array item")
+            if "contains" in current:
+                matches = sum(
+                    not self.validate(value, current["contains"], f"{path}[{index}]")
+                    for index, value in enumerate(instance)
+                )
+                minimum = current.get("minContains", 1)
+                maximum = current.get("maxContains")
+                if matches < minimum or (
+                    isinstance(maximum, int) and matches > maximum
                 ):
-                    errors.append(f"{path}.catalog_sha256: expected 64 lowercase hex characters")
-    repositories = require_list(
-        sources.get("repositories"), "$.sources.repositories", errors
-    )
-    if repositories is not None:
-        for index, value in enumerate(repositories):
-            path = f"$.sources.repositories[{index}]"
-            item = require_object(value, path, errors)
-            if item is not None:
-                require_fields(item, {"url", "head_sha"}, path, errors)
-                require_nonempty_string(item.get("url"), f"{path}.url", errors)
-                require_nonempty_string(item.get("head_sha"), f"{path}.head_sha", errors)
-                if isinstance(item.get("url"), str) and not item["url"].startswith(
-                    "https://github.com/kadubon/"
-                ):
-                    errors.append(f"{path}.url: expected a public kadubon GitHub URL")
-                if isinstance(item.get("head_sha"), str) and not re.fullmatch(
-                    r"[0-9a-f]{40}", item["head_sha"]
-                ):
-                    errors.append(f"{path}.head_sha: expected 40 lowercase hex characters")
+                    errors.append(f"{path}: contains constraint is not satisfied")
 
+        if isinstance(instance, str):
+            if len(instance) < current.get("minLength", 0):
+                errors.append(
+                    f"{path}: expected at least {current['minLength']} character(s)"
+                )
+            if "pattern" in current and re.search(current["pattern"], instance) is None:
+                errors.append(f"{path}: value does not match the required pattern")
 
-def validate_interventions(value: Any, errors: list[str]) -> None:
-    interventions = require_list(value, "$.interventions", errors)
-    if interventions is None:
-        return
-    for index, value in enumerate(interventions):
-        path = f"$.interventions[{index}]"
-        item = require_object(value, path, errors)
-        if item is None:
-            continue
-        require_fields(
-            item,
-            {
-                "id",
-                "title",
-                "target_dimensions",
-                "mechanism",
-                "effect_overlap_group",
-                "cost",
-                "dependencies",
-                "expected_effect",
-                "evidence_refs",
-                "non_claims",
-            },
-            path,
-            errors,
-        )
-        require_nonempty_string(item.get("id"), f"{path}.id", errors)
-        require_nonempty_string(item.get("title"), f"{path}.title", errors)
-        targets = require_string_list(
-            item.get("target_dimensions"), f"{path}.target_dimensions", errors
-        )
-        if targets is not None:
-            for dimension in targets:
-                if dimension not in DIMENSIONS:
-                    errors.append(f"{path}.target_dimensions: unknown dimension {dimension!r}")
-        require_nonempty_string(item.get("mechanism"), f"{path}.mechanism", errors)
-        require_nonempty_string(
-            item.get("effect_overlap_group"), f"{path}.effect_overlap_group", errors
-        )
-        cost = require_object(item.get("cost"), f"{path}.cost", errors)
-        if cost is not None:
-            require_fields(
-                cost,
-                {"implementation", "operation", "unit", "uncertainty"},
-                f"{path}.cost",
-                errors,
-            )
-            for name in ("implementation", "operation"):
-                value = cost.get(name)
-                if not is_number(value) or float(value) < 0:
-                    errors.append(f"{path}.cost.{name}: expected a non-negative number")
-            require_nonempty_string(cost.get("unit"), f"{path}.cost.unit", errors)
-            require_nonempty_string(
-                cost.get("uncertainty"), f"{path}.cost.uncertainty", errors
-            )
-        require_string_list(item.get("dependencies"), f"{path}.dependencies", errors)
-        require_nonempty_string(item.get("expected_effect"), f"{path}.expected_effect", errors)
-        require_string_list(item.get("evidence_refs"), f"{path}.evidence_refs", errors)
-        require_string_list(item.get("non_claims"), f"{path}.non_claims", errors)
+        if (
+            isinstance(instance, (int, float))
+            and not isinstance(instance, bool)
+            and math.isfinite(float(instance))
+        ):
+            if "minimum" in current and instance < current["minimum"]:
+                errors.append(f"{path}: value is below minimum {current['minimum']}")
+            if "maximum" in current and instance > current["maximum"]:
+                errors.append(f"{path}: value is above maximum {current['maximum']}")
 
-
-def validate_scope(value: Any, errors: list[str]) -> None:
-    scope = require_object(value, "$.scope", errors)
-    if scope is None:
-        return
-    require_fields(
-        scope,
-        {"workspace", "systems", "in_scope", "out_of_scope", "evaluation_horizon"},
-        "$.scope",
-        errors,
-    )
-    require_nonempty_string(scope.get("workspace"), "$.scope.workspace", errors)
-    require_string_list(scope.get("systems"), "$.scope.systems", errors)
-    require_string_list(scope.get("in_scope"), "$.scope.in_scope", errors)
-    require_string_list(scope.get("out_of_scope"), "$.scope.out_of_scope", errors)
-    require_nonempty_string(
-        scope.get("evaluation_horizon"), "$.scope.evaluation_horizon", errors
-    )
-
-
-def validate_authority(value: Any, errors: list[str]) -> None:
-    authority = require_object(value, "$.authority_boundary", errors)
-    if authority is None:
-        return
-    require_fields(
-        authority,
-        {"allowed_actions", "approval_required", "prohibited_actions"},
-        "$.authority_boundary",
-        errors,
-    )
-    for field in ("allowed_actions", "approval_required", "prohibited_actions"):
-        require_string_list(
-            authority.get(field), f"$.authority_boundary.{field}", errors
-        )
-
-
-def validate_execution(value: Any, errors: list[str]) -> None:
-    execution = require_object(value, "$.execution", errors)
-    if execution is None:
-        return
-    require_fields(execution, {"status", "actions", "artifacts"}, "$.execution", errors)
-    if execution.get("status") not in {
-        "planned",
-        "executed",
-        "partial",
-        "not_executed",
-    }:
-        errors.append("$.execution.status: invalid execution status")
-    require_string_list(execution.get("actions"), "$.execution.actions", errors)
-    require_string_list(execution.get("artifacts"), "$.execution.artifacts", errors)
-
-
-def validate_rollback(value: Any, errors: list[str]) -> None:
-    rollback = require_object(value, "$.rollback", errors)
-    if rollback is None:
-        return
-    require_fields(rollback, {"available", "trigger", "steps"}, "$.rollback", errors)
-    if not isinstance(rollback.get("available"), bool):
-        errors.append("$.rollback.available: expected boolean")
-    require_nonempty_string(rollback.get("trigger"), "$.rollback.trigger", errors)
-    require_string_list(rollback.get("steps"), "$.rollback.steps", errors)
-
-
-def validate_validation(value: Any, errors: list[str]) -> None:
-    validation = require_object(value, "$.validation", errors)
-    if validation is None:
-        return
-    require_fields(validation, {"status", "checks"}, "$.validation", errors)
-    if validation.get("status") not in {"not_run", "passed", "failed", "partial"}:
-        errors.append("$.validation.status: invalid validation status")
-    checks = require_list(validation.get("checks"), "$.validation.checks", errors)
-    if checks is None:
-        return
-    for index, value in enumerate(checks):
-        path = f"$.validation.checks[{index}]"
-        item = require_object(value, path, errors)
-        if item is None:
-            continue
-        require_fields(item, {"name", "status", "evidence_refs"}, path, errors)
-        require_nonempty_string(item.get("name"), f"{path}.name", errors)
-        if item.get("status") not in {"passed", "failed", "not_run"}:
-            errors.append(f"{path}.status: expected passed, failed, or not_run")
-        require_string_list(item.get("evidence_refs"), f"{path}.evidence_refs", errors)
-
-
-def validate_residuals(value: Any, errors: list[str]) -> None:
-    residuals = require_object(value, "$.residuals", errors)
-    if residuals is None:
-        return
-    require_fields(
-        residuals, {"status", "evidence_refs", "unresolved"}, "$.residuals", errors
-    )
-    if residuals.get("status") not in ASSESSMENT_STATUSES:
-        errors.append("$.residuals.status: expected observed, bounded, or unknown")
-    evidence = require_string_list(
-        residuals.get("evidence_refs"), "$.residuals.evidence_refs", errors
-    )
-    require_string_list(residuals.get("unresolved"), "$.residuals.unresolved", errors)
-    if residuals.get("status") in {"observed", "bounded"} and evidence == []:
-        errors.append("$.residuals.evidence_refs: evidenced status requires evidence")
-
-
-def validate_packet(packet: Any) -> list[str]:
-    errors: list[str] = []
-    root = require_object(packet, "$", errors)
-    if root is None:
         return errors
-    required = {
-        "schema_version",
-        "objective",
-        "scope",
-        "authority_boundary",
-        "phase_assessment",
-        "candidate_gate",
-        "sources",
-        "interventions",
-        "execution",
-        "rollback",
-        "validation",
-        "residuals",
-        "outcome_status",
-        "next_binding_dimension",
-        "non_claims",
-    }
-    require_fields(root, required, "$", errors)
-    if root.get("schema_version") != "1.0.0":
-        errors.append("$.schema_version: expected \"1.0.0\"")
-    require_nonempty_string(root.get("objective"), "$.objective", errors)
-    validate_scope(root.get("scope"), errors)
-    validate_authority(root.get("authority_boundary"), errors)
-    validate_phase_assessment(root.get("phase_assessment"), errors)
-    validate_candidate_gate(root.get("candidate_gate"), errors)
-    validate_sources(root.get("sources"), errors)
-    validate_interventions(root.get("interventions"), errors)
-    validate_execution(root.get("execution"), errors)
-    validate_rollback(root.get("rollback"), errors)
-    validate_validation(root.get("validation"), errors)
-    validate_residuals(root.get("residuals"), errors)
-    if root.get("outcome_status") not in OUTCOME_STATUSES:
-        errors.append(
-            "$.outcome_status: expected one of " + ", ".join(sorted(OUTCOME_STATUSES))
-        )
-    next_dimension = root.get("next_binding_dimension")
-    if next_dimension is not None and next_dimension not in DIMENSIONS:
-        errors.append("$.next_binding_dimension: expected a canonical dimension or null")
-    require_string_list(root.get("non_claims"), "$.non_claims", errors)
-    return errors
+
+
+def read_json(path: Path, label: str) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as exc:
+        raise ValueError(f"{label} not found: {path}") from exc
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"{label} is not valid UTF-8: {path}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"{label} is invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
+        ) from exc
 
 
 def main() -> int:
     args = parse_args()
     try:
-        packet = json.loads(args.packet.read_text(encoding="utf-8"))
-    except OSError as exc:
-        message = f"cannot read {args.packet}: {exc}"
-        print(f"validate_packet: {message}", file=sys.stderr)
-        emit({"error": message, "ok": False}, pretty=args.pretty)
-        return 2
-    except json.JSONDecodeError as exc:
-        message = f"invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
-        print(f"validate_packet: {message}", file=sys.stderr)
-        emit({"error": message, "ok": False}, pretty=args.pretty)
+        schema = read_json(args.schema, "schema")
+        packet = read_json(args.packet, "packet")
+        if not isinstance(schema, dict):
+            raise ValueError("schema root must be an object")
+        errors = sorted(set(SchemaValidator(schema).validate(packet)))
+    except (OSError, ValueError) as exc:
+        print(f"validate_packet: {exc}", file=sys.stderr)
+        emit({"ok": False, "error": str(exc)}, pretty=args.pretty)
         return 2
 
-    errors = validate_packet(packet)
-    payload = {
+    result = {
         "ok": not errors,
         "packet": str(args.packet),
-        "dimension_count": len(DIMENSIONS),
+        "schema": str(args.schema),
+        "schema_version": packet.get("schema_version")
+        if isinstance(packet, dict)
+        else None,
         "errors": errors,
     }
-    emit(payload, pretty=args.pretty)
+    emit(result, pretty=args.pretty)
     if errors:
-        print(f"validate_packet: {len(errors)} validation error(s)", file=sys.stderr)
+        print(
+            f"validate_packet: rejected packet with {len(errors)} error(s)",
+            file=sys.stderr,
+        )
         return 1
     return 0
 

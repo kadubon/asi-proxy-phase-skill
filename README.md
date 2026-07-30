@@ -52,30 +52,58 @@ Its pinned knowledge snapshot condenses:
 Private repositories and unpublished local material are excluded. The bundled summaries
 are navigation aids; use the linked DOI or commit-scoped repository as the source of truth.
 
-## Install
+## One-minute install
 
-### Cross-client project installation
+Install [uv](https://docs.astral.sh/uv/) first. It supplies the pinned Python runtime
+and runs every skill command without a manually managed virtual environment.
 
-Copy the inner `asi-proxy-phase-skill/` directory to the cross-client Agent Skills path:
+### Windows PowerShell
 
-```text
-<your-project>/.agents/skills/asi-proxy-phase-skill/
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+$version = "v1.0.1"
+New-Item -ItemType Directory -Force .agents\skills | Out-Null
+curl.exe -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
+curl.exe -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
+$expected = (Get-Content skill.zip.sha256).Split()[0]
+if ((Get-FileHash skill.zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw "Checksum mismatch" }
+Expand-Archive -Path skill.zip -DestinationPath .agents\skills -Force
+Set-Location .agents\skills\asi-proxy-phase-skill
+uv run --managed-python --python 3.11 --script scripts/doctor.py
 ```
 
-The resulting file must exist:
+### Linux
 
-```text
-<your-project>/.agents/skills/asi-proxy-phase-skill/SKILL.md
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+version=v1.0.1
+mkdir -p .agents/skills
+curl -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
+curl -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
+sha256sum --check skill.zip.sha256
+unzip -q skill.zip -d .agents/skills
+cd .agents/skills/asi-proxy-phase-skill
+uv run --managed-python --python 3.11 --script scripts/doctor.py
 ```
 
-### User-level installation
+### macOS
 
-Clients may also support a user-level skills directory. For example, copy the inner
-directory to the skills location documented by your client. Do not copy only `SKILL.md`;
-the references, scripts, and assets are part of the skill.
+```bash
+curl -LsSf https://astral.sh/uv/install.sh | sh
+version=v1.0.1
+mkdir -p .agents/skills
+curl -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
+curl -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
+shasum -a 256 --check skill.zip.sha256
+ditto -x -k skill.zip .agents/skills
+cd .agents/skills/asi-proxy-phase-skill
+uv run --managed-python --python 3.11 --script scripts/doctor.py
+```
 
-The release page provides a skill-only ZIP and SHA-256 checksum for installation without
-cloning this repository.
+The final path must be
+`.agents/skills/asi-proxy-phase-skill/SKILL.md`, not a double-nested directory.
+Reload the agent client after installation. A successful doctor command exits `0`;
+an integrity or configuration failure exits nonzero and returns structured JSON.
 
 ## First use
 
@@ -119,18 +147,19 @@ The public output interface is an `intervention-packet.json`. It records:
 
 Validate a packet from the skill directory:
 
-```bash
-python scripts/validate_packet.py path/to/intervention-packet.json
+```text
+uv run --managed-python --python 3.11 --script scripts/validate_packet.py path/to/intervention-packet.json
 ```
 
 Search the offline knowledge indexes:
 
-```bash
-python scripts/query_sources.py --query "memory staleness provenance" --kind all
-python scripts/query_sources.py --dimension verification_capacity --kind repo
+```text
+uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "memory staleness provenance" --kind all
+uv run --managed-python --python 3.11 --script scripts/query_sources.py --dimension verification_capacity --kind repo
 ```
 
-Every bundled script is non-interactive and uses Python's standard library.
+Every bundled runtime script is non-interactive and uses Python's standard library.
+uv may download Python 3.11 on first use; later skill commands are offline.
 
 ## Evaluation
 
@@ -169,13 +198,25 @@ proof that its claims are true.
 The release is pinned for reproducibility. Check the public sources for drift without
 editing the skill:
 
-```bash
-python scripts/refresh_sources.py --check
+```text
+uv run --managed-python --python 3.11 --script scripts/refresh_sources.py --check
 ```
 
 Maintainers may use `--write` during an intentional update. Changed records are marked
 for semantic review; summaries are never silently regenerated as if they remained valid.
 Only the public GitHub user endpoint and the public research catalog are source inputs.
+
+## Troubleshooting and removal
+
+- If `uv` is not found, open a new terminal after installation and run `uv --version`.
+- If Python acquisition fails, check the network/proxy once and rerun the doctor command.
+- If the client does not discover the skill, verify the exact `SKILL.md` path above and
+  reload the client.
+- If checksum validation fails, delete the downloaded ZIP and checksum and download
+  them again. Do not install the unverified archive.
+- To uninstall, remove only
+  `.agents/skills/asi-proxy-phase-skill/`; do not remove the whole `.agents/skills/`
+  directory.
 
 ## Standard compliance
 
