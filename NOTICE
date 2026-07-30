@@ -1,0 +1,31 @@
+ASI-Proxy Phase Skill
+Copyright 2026 K. Takahashi
+
+This product includes original synthesis and tooling derived from publicly available
+research metadata and repository documentation. It does not vendor source code from the
+referenced repositories.
+
+Primary research corpus:
+- K. Takahashi Paper TeX Corpus
+  https://huggingface.co/datasets/kadubon/paper-tex-corpus
+  Dataset license: CC BY 4.0
+- K. Takahashi public research catalog
+  https://kadubon.github.io/github.io/research-catalog.json
+- Public source archives
+  https://github.com/kadubon/paper-tex-backup
+
+Operational model:
+- ASI-Proxy Phase Growth Simulator
+  https://github.com/kadubon/asi-proxy-phase-growth-simulator
+  License observed at the pinned source: Apache-2.0
+
+The complete commit-scoped public repository inventory and observed source licenses are
+recorded in:
+  asi-proxy-phase-skill/references/repositories.json
+
+The complete DOI-linked paper inventory and canonical source URLs are recorded in:
+  asi-proxy-phase-skill/references/papers.jsonl
+
+References marked NOASSERTION or without a detected license remain subject to their
+source repository's actual terms. Their inclusion in the inventory is attribution and
+factual indexing only; it does not relicense their content.
