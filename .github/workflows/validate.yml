@@ -94,7 +94,7 @@ jobs:
           uv run --managed-python --python 3.11 --script scripts/doctor.py
           uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "verification provenance" --kind all --limit 2
           uv run --managed-python --python 3.11 --script scripts/validate_packet.py assets/intervention-packet.example.json
-          uv run --frozen --project ../../../.. skills-ref validate .
+          uv run --frozen --project ../../../.. skills-ref validate "$(pwd)"
 
       - name: Upload verified release files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
