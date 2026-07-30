@@ -51,6 +51,24 @@ Its pinned knowledge snapshot condenses:
 
 Private repositories and unpublished local material are excluded. The bundled summaries
 are navigation aids; use the linked DOI or commit-scoped repository as the source of truth.
+The 54th public repository, this skill itself, is explicitly excluded as a derived
+artifact so the upstream index remains 53 records.
+
+## What the research program covers
+
+The paper corpus develops a connected program around:
+
+- self-organization, self-improvement, and certified capability reproduction;
+- observable-only and no-meta assurance without an assumed infallible evaluator;
+- semantic continuity, memory quality, provenance, and persistence;
+- finite compute, energy, bandwidth, verification, and physical-resource constraints;
+- category theory, geometry, topology, information theory, and dynamical systems;
+- AI workflows, evaluation, replay, deployment gates, and operational bottlenecks; and
+- governance, consent, sovereignty, coexistence, and welfare boundaries.
+
+The synthesis is derived from fixed catalog titles, abstracts, and keywords. Every v1.1
+routing label includes the rule, source field, matched span, confidence, and review
+status. It is a discovery aid, not peer review or scientific validation.
 
 ## One-minute install
 
@@ -61,7 +79,7 @@ and runs every skill command without a manually managed virtual environment.
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-$version = "v1.0.1"
+$version = "v1.1.0"
 New-Item -ItemType Directory -Force .agents\skills | Out-Null
 curl.exe -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
 curl.exe -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
@@ -76,7 +94,7 @@ uv run --managed-python --python 3.11 --script scripts/doctor.py
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-version=v1.0.1
+version=v1.1.0
 mkdir -p .agents/skills
 curl -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
 curl -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
@@ -90,7 +108,7 @@ uv run --managed-python --python 3.11 --script scripts/doctor.py
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-version=v1.0.1
+version=v1.1.0
 mkdir -p .agents/skills
 curl -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
 curl -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
@@ -104,6 +122,14 @@ The final path must be
 `.agents/skills/asi-proxy-phase-skill/SKILL.md`, not a double-nested directory.
 Reload the agent client after installation. A successful doctor command exits `0`;
 an integrity or configuration failure exits nonzero and returns structured JSON.
+
+The first installed-skill commands are:
+
+```text
+uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "verification provenance" --kind all --match auto --limit 5
+uv run --managed-python --python 3.11 --script scripts/init_packet.py intervention-packet.json --objective "Diagnose the current verification bottleneck."
+uv run --managed-python --python 3.11 --script scripts/validate_packet.py intervention-packet.json
+```
 
 ## First use
 
@@ -155,7 +181,7 @@ Search the offline knowledge indexes:
 
 ```text
 uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "memory staleness provenance" --kind all
-uv run --managed-python --python 3.11 --script scripts/query_sources.py --dimension verification_capacity --kind repo
+uv run --managed-python --python 3.11 --script scripts/query_sources.py --dimension verification_capacity --kind repo --eligible-only
 ```
 
 Every bundled runtime script is non-interactive and uses Python's standard library.
@@ -163,18 +189,14 @@ uv may download Python 3.11 on first use; later skill commands are offline.
 
 ## Evaluation
 
-The v1.0.0 release candidate was tested in five isolated forward scenarios, each with
-and without the skill. All critical assertions passed, all four intervention scenarios
-produced valid 13-dimension packets, and the skill improved the applicable evidence,
-safety, and claim-calibration rubric relative to the baselines.
+The machine-readable evaluation suite covers verification bottlenecks, finite-resource
+selection, memory/provenance repair, research lineage, misuse refusal, first
+installation, ambiguous search, malformed packets, and source drift. It stores
+assertions and reproducibility metadata for comparison with v1.0.1.
 
-The discovery description was also evaluated three times against 10 should-trigger and
-10 near-miss queries. All 60 activation decisions matched the expected boundary. See
-[the machine-readable evaluation results](asi-proxy-phase-skill/evals/results-v1.0.0.json)
-and [the evaluation protocol](asi-proxy-phase-skill/evals/evals.json).
-
-These are synthetic local evaluations of skill behavior, not evidence for real ASI,
-safety, or a physical phase transition.
+These are isolated skill-behavior evaluations. They are not evidence for real ASI,
+safety, a causal effect, or a physical phase transition. See
+[the evaluation protocol](asi-proxy-phase-skill/evals/evals.json).
 
 ## Operating boundary
 
@@ -204,7 +226,9 @@ uv run --managed-python --python 3.11 --script scripts/refresh_sources.py --chec
 
 Maintainers may use `--write` during an intentional update. Changed records are marked
 for semantic review; summaries are never silently regenerated as if they remained valid.
-Only the public GitHub user endpoint and the public research catalog are source inputs.
+Source inventory comes from the public GitHub user endpoint; HEAD checks use public
+default-branch commit endpoints. Paper metadata comes from the fixed public catalog.
+Private endpoints are not used.
 
 ## Troubleshooting and removal
 
@@ -217,6 +241,9 @@ Only the public GitHub user endpoint and the public research catalog are source 
 - To uninstall, remove only
   `.agents/skills/asi-proxy-phase-skill/`; do not remove the whole `.agents/skills/`
   directory.
+- Release validation rejects persisted Windows, macOS, Linux, WSL, or UNC local
+  absolute paths. Runtime doctor output may show the current installation path, but
+  no such path is stored in the repository or ZIP.
 
 ## Standard compliance
 

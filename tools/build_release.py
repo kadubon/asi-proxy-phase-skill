@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 import zipfile
 from pathlib import Path
@@ -83,7 +84,18 @@ def main() -> int:
 
     digest = hashlib.sha256(archive.read_bytes()).hexdigest()
     checksum.write_text(f"{digest}  {archive.name}\n", encoding="ascii", newline="\n")
-    print(f"{archive}\n{digest}")
+    print(
+        json.dumps(
+            {
+                "archive": archive.name,
+                "checksum": checksum.name,
+                "ok": True,
+                "sha256": digest,
+            },
+            ensure_ascii=True,
+            sort_keys=True,
+        )
+    )
     return 0
 
 

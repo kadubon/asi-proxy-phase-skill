@@ -35,6 +35,16 @@ def load_standard_validator():
     return module.SchemaValidator
 
 
+def load_release_auditor():
+    path = ROOT / "tools" / "audit_release.py"
+    spec = importlib.util.spec_from_file_location("release_auditor", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("cannot import release auditor")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 class PacketDifferentialTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -123,8 +133,11 @@ class PortabilityTests(unittest.TestCase):
                     encoding,
                 )
                 self.assertEqual(completed.returncode, 0, completed.stderr)
-                completed.stdout.decode("ascii")
-                self.assertTrue(json.loads(completed.stdout)["ok"])
+                text = completed.stdout.decode("ascii")
+                self.assertTrue(json.loads(text)["ok"])
+                self.assertFalse(
+                    load_release_auditor().scan_text("query.json", text)
+                )
 
     def test_validator_json_is_ascii_safe_for_unicode_path(self) -> None:
         with tempfile.TemporaryDirectory(prefix="skill unicode ") as directory:
@@ -136,13 +149,18 @@ class PortabilityTests(unittest.TestCase):
                         "validate_packet.py", [str(packet)], encoding
                     )
                     self.assertEqual(completed.returncode, 0, completed.stderr)
-                    completed.stdout.decode("ascii")
-                    self.assertTrue(json.loads(completed.stdout)["ok"])
+                    text = completed.stdout.decode("ascii")
+                    self.assertTrue(json.loads(text)["ok"])
+                    self.assertFalse(
+                        load_release_auditor().scan_text("validator.json", text)
+                    )
 
     def test_help_and_failure_exit_codes(self) -> None:
         for script in (
             "doctor.py",
+            "init_packet.py",
             "query_sources.py",
+            "rebuild_indexes.py",
             "refresh_sources.py",
             "validate_packet.py",
         ):
@@ -179,22 +197,70 @@ class PortabilityTests(unittest.TestCase):
             ):
                 self.assertNotIn(b"\r\n", path.read_bytes(), str(path))
 
+    def test_local_absolute_path_audit_is_cross_platform_and_redacted(self) -> None:
+        auditor = load_release_auditor()
+        windows_path = "C:" + chr(92) + "Users" + chr(92) + "analyst" + chr(92) + "work"
+        cases = {
+            "windows": windows_path,
+            "json-escaped-windows": json.dumps({"path": windows_path}),
+            "wsl": "/" + "mnt/c/" + "Users/analyst/work",
+            "linux": "/" + "home/analyst/work",
+            "root": "/" + "root/work",
+            "macos": "/" + "Users/analyst/work",
+            "unc": chr(92) * 2 + "host" + chr(92) + "share" + chr(92) + "work",
+        }
+        for label, value in cases.items():
+            with self.subTest(label=label):
+                findings = auditor.scan_text("fixture.md", value)
+                self.assertTrue(findings)
+                serialized = json.dumps(findings)
+                self.assertNotIn("analyst", serialized)
+                self.assertNotIn("work", serialized)
+        self.assertFalse(
+            auditor.scan_text(
+                "fixture.md",
+                "https://github.com/kadubon/asi-proxy-phase-skill and "
+                ".agents/skills/asi-proxy-phase-skill",
+            )
+        )
+
+    def test_doctor_output_does_not_disclose_local_absolute_paths(self) -> None:
+        completed = self.run_cli("doctor.py", [], "ascii")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        text = completed.stdout.decode("ascii")
+        payload = json.loads(text)
+        self.assertTrue(payload["ok"])
+        self.assertEqual(payload["skill_root"], ".")
+        self.assertFalse(load_release_auditor().scan_text("doctor.json", text))
+
     def test_release_build_is_deterministic_and_skill_only(self) -> None:
         with tempfile.TemporaryDirectory() as first, tempfile.TemporaryDirectory() as second:
             command = [
                 sys.executable,
                 str(ROOT / "tools" / "build_release.py"),
                 "--version",
-                "v1.0.1",
+                "v1.1.0",
             ]
             subprocess.run([*command, "--output-dir", first], check=True)
             subprocess.run([*command, "--output-dir", second], check=True)
-            first_zip = Path(first) / "asi-proxy-phase-skill-v1.0.1.zip"
-            second_zip = Path(second) / "asi-proxy-phase-skill-v1.0.1.zip"
+            first_zip = Path(first) / "asi-proxy-phase-skill-v1.1.0.zip"
+            second_zip = Path(second) / "asi-proxy-phase-skill-v1.1.0.zip"
             self.assertEqual(
                 hashlib.sha256(first_zip.read_bytes()).digest(),
                 hashlib.sha256(second_zip.read_bytes()).digest(),
             )
+            audit = subprocess.run(
+                [
+                    sys.executable,
+                    str(ROOT / "tools" / "audit_release.py"),
+                    "--zip",
+                    str(first_zip),
+                ],
+                cwd=ROOT,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(audit.returncode, 0, audit.stdout + audit.stderr)
             with zipfile.ZipFile(first_zip) as archive:
                 names = archive.namelist()
                 self.assertTrue(names)

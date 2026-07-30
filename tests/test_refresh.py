@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
@@ -81,6 +82,32 @@ class RefreshTests(unittest.TestCase):
                             "https://api.github.com/users/kadubon/repos?page=1",
                             0.01,
                         )
+
+    def test_multi_file_write_rolls_back_after_replace_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            first = Path(directory) / "first.json"
+            second = Path(directory) / "second.json"
+            first.write_text("old-first\n", encoding="utf-8")
+            second.write_text("old-second\n", encoding="utf-8")
+            real_replace = self.module.os.replace
+            calls = 0
+
+            def fail_second(source, destination):
+                nonlocal calls
+                calls += 1
+                if calls == 2:
+                    raise OSError("simulated replacement failure")
+                return real_replace(source, destination)
+
+            with mock.patch.object(
+                self.module.os, "replace", side_effect=fail_second
+            ):
+                with self.assertRaises(OSError):
+                    self.module.atomic_write_many(
+                        {first: "new-first\n", second: "new-second\n"}
+                    )
+            self.assertEqual(first.read_text(encoding="utf-8"), "old-first\n")
+            self.assertEqual(second.read_text(encoding="utf-8"), "old-second\n")
 
 
 if __name__ == "__main__":

@@ -1,10 +1,26 @@
 # Evidence-gated intervention playbooks
 
+## Contents
+
+- [Common procedure](#common-procedure)
+- [Dimension playbooks](#dimension-playbooks)
+- [Repository selection rules](#repository-selection-rules)
+- [Stop conditions](#stop-conditions)
+
 Use these playbooks only after recording the current evidence and identifying a binding readiness
 dimension. Select the smallest stack that can test or improve that bottleneck. Prefer a diagnostic
 or evaluation repository when an effect is still unknown; do not treat installation as improvement.
 
 The repository groups below refer to exact pinned entries in `repositories.json`.
+Use only `default` entries without an additional source-selection condition. For a
+`conditional` entry, satisfy and record its license, dependency, maturity, and
+validation condition first. Treat `context_only` entries as explanatory evidence.
+
+The `dimensions` field in `repositories.json` is a strict navigation association:
+every value is backed by a matched span in the pinned repository README. A playbook
+can also name a **support-only** repository for a prerequisite, diagnostic, evidence
+route, or boundary control. Support-only placement does not add a dimension label,
+does not establish an intervention effect, and must not be counted as improvement.
 
 ## Common procedure
 
@@ -23,8 +39,9 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 
 - **Diagnose:** `fost-agent-ledger`, `no-meta-standing-ledger`, `loscr`.
 - **Intervene:** use `percolation-inversion-compiler` for evidence routing and residual records;
-  `cait-certificate-schema` or `alt-foundry-kernel` for typed certificate artifacts; use
-  `future-claim-certifier` when validity expires.
+  `cait-certificate-schema` for typed certificate artifacts. Use `alt-foundry-kernel`
+  as support-only certificate machinery and `future-claim-certifier` as a support-only
+  temporal boundary when validity expires.
 - **Verify:** replay the ledger, check hashes and authority, retain unresolved obligations.
 - **Limit:** a complete, signed, or schema-valid record can still support a false claim.
 - **Overlap:** `provenance_control`.
@@ -33,7 +50,7 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 
 - **Diagnose:** `agent-trust-residual-benchmark`, `verification-ecology-kit`.
 - **Intervene:** configure heterogeneous counter-checks with `verification-ecology-kit`, and route
-  their evidence through `percolation-inversion-compiler`.
+  their evidence through the support-only routing layer in `percolation-inversion-compiler`.
 - **Verify:** measure disagreement and error correlation; do not count duplicated verifiers as a
   larger quorum.
 - **Limit:** verifier diversity by label is not effective independence.
@@ -50,6 +67,7 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 ### `structural_reachability`
 
 - **Diagnose:** `cgt-availability` and `cgt-ledgered-scientific-availability`.
+  The latter is support-only for ledgered terminal-status transport.
 - **Intervene:** `collective-capability-runtime` for task routing/recovery;
   `cgt-bandwidth-dynamics` for bounded constraint bandwidth.
 - **Verify:** test dependency closure, continuation paths, rejected routes, and recovery.
@@ -62,6 +80,9 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 - **Evaluate:** `agent-lifecycle-certification-poc`, `long-running-AI-agent-PoC`,
   `no-meta-observable-invention-poc`, or `pic-local-llm-phase-experiment` for matched,
   replayable comparisons.
+- **Evidence boundary:** only records with explicit pinned causal-language evidence carry the
+  `causal_formation` navigation label. All other repositories named here are support-only
+  experimental or diagnostic comparators; they do not establish causal identification.
 - **Verify:** predeclare the comparison, hold resources fixed, preserve null and adverse results,
   and separate association from causal identification.
 - **Limit:** synthetic or local benchmark effects do not transport automatically to deployment.
@@ -71,7 +92,7 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 
 - **Diagnose:** `cgt-availability`.
 - **Intervene:** `cgt-bandwidth-dynamics`, `semantic-translation-contracts-poc`, or
-  `cimt-kernel` when typed cross-interface transformations are the bottleneck.
+  the support-only `cimt-kernel` when typed cross-interface transformations are the bottleneck.
 - **Verify:** run conformance, recoverability, composition, and round-trip checks.
 - **Limit:** type or schema agreement does not guarantee semantic equivalence.
 - **Overlap:** `cgt_availability`, `semantic_contracts`.
@@ -80,8 +101,8 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 
 - **Diagnose:** `memoryflow-agent-memory-auditor`, `search-stability-lab`.
 - **Intervene:** `observable-agent-workflow-memory`, `certified-memory-governance-layer`, or `oasg`
-  for evidence-bound procedure retention and replay; `alt-foundry-kernel` for certified reusable
-  abstractions.
+  for evidence-bound procedure retention and replay; use `alt-foundry-kernel` only as
+  support-only certified-abstraction machinery.
 - **Verify:** reproduce behavior after restart, drift, revocation, and maintenance; account for
   ongoing costs.
 - **Limit:** stored volume, cache hits, or workflow reuse is not certified self-maintenance.
@@ -101,6 +122,8 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 ### `target_bound_generative_catalysis`
 
 - **Diagnose:** `problem-frame-gate`, `cimt-kernel`, and `certified-workflow-conversion`.
+- **Target prerequisite:** `problem-frame-gate` is support-only target and authority framing,
+  not evidence of generative catalysis.
 - **Intervene:** admit candidate generation only against a declared target and acceptance evidence;
   use `no-meta-observable-invention-poc` to test replay-certified modification.
 - **Verify:** distinguish gross output from verified reusable inflow and reject proxy-only gains.
@@ -144,6 +167,9 @@ The repository groups below refer to exact pinned entries in `repositories.json`
 - **Intervene:** use fail-closed gates from `problem-frame-gate`,
   `certified-local-participation-gate`, or `no-meta-authority-runtime`; preserve challenge and
   fork paths with `no-meta-standing-ledger` or `sovereign-epistemic-commons-poc`.
+- **Evidence boundary:** gate, metrology, memory-audit, standing-ledger, and problem-frame
+  repositories are support-only unless their own pinned routing evidence carries
+  `perturbation_robustness`. Their presence is not a robustness result.
 - **Verify:** run drift, expiry, revocation, contamination, monoculture, resource, and rollback
   tests.
 - **Limit:** robustness to tested shocks does not cover hidden variables or regime changes.

@@ -23,8 +23,17 @@ The complete commit-scoped public repository inventory and observed source licen
 recorded in:
   asi-proxy-phase-skill/references/repositories.json
 
+That inventory records 54 observed public repositories, explicitly excludes this
+derived skill, and audits 53 upstream repositories at fixed commits. It separates
+GitHub API license observations from pinned license-file paths, hashes, and detected
+SPDX text.
+
 The complete DOI-linked paper inventory and canonical source URLs are recorded in:
   asi-proxy-phase-skill/references/papers.jsonl
+
+The fixed catalog snapshot and its versioned navigation rules are recorded in:
+  asi-proxy-phase-skill/references/catalog-snapshot.json
+  asi-proxy-phase-skill/references/routing-rules.json
 
 References marked NOASSERTION or without a detected license remain subject to their
 source repository's actual terms. Their inclusion in the inventory is attribution and

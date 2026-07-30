@@ -8,6 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "asi-proxy-phase-skill"
@@ -89,6 +91,26 @@ class SkillBundleTests(unittest.TestCase):
             self.assertTrue(record["title"])
             self.assertTrue(record["summary"])
             self.assertEqual(set(record["phase_dimensions"]) - DIMENSIONS, set())
+            self.assertIn("summary_provenance", record)
+            self.assertIn("source_hashes", record)
+            self.assertLessEqual(len(record.get("method_terms", [])), 4)
+            self.assertLessEqual(len(record.get("phase_dimensions", [])), 4)
+            if record["record_type"] == "canonical_paper":
+                for group, labels in (
+                    ("themes", record["themes"]),
+                    ("method_terms", record["method_terms"]),
+                    ("phase_dimensions", record["phase_dimensions"]),
+                ):
+                    self.assertEqual(
+                        set(record["routing_evidence"][group]),
+                        set(labels),
+                    )
+                    for label in labels:
+                        evidence = record["routing_evidence"][group][label][0]
+                        self.assertTrue(evidence["rule_id"])
+                        self.assertIn(evidence["matched_field"], {"title", "keywords", "abstract"})
+                        self.assertEqual(len(evidence["matched_span"]), 2)
+                        self.assertEqual(evidence["review_status"], "evidence_confirmed_v1.1")
 
     def test_repository_inventory_is_public_complete_and_pinned(self) -> None:
         data = load_json(SKILL / "references" / "repositories.json")
@@ -102,7 +124,19 @@ class SkillBundleTests(unittest.TestCase):
             self.assertTrue(record["url"].startswith("https://github.com/kadubon/"))
             self.assertIn(record["role"], ROLES)
             self.assertEqual(set(record["dimensions"]) - DIMENSIONS, set())
-            self.assertTrue(record["license_observation"])
+            self.assertTrue(record["repository_id"])
+            self.assertTrue(record["head_commit_date"])
+            self.assertTrue(record["summary_evidence"])
+            self.assertTrue(record["role_evidence"])
+            self.assertTrue(record["maturity_evidence"])
+            self.assertIn(
+                record["selection_eligibility"],
+                {"default", "conditional", "context_only"},
+            )
+            self.assertIn("effective_observation", record["license"])
+            self.assertIn("required_packages", record["dependencies"])
+            self.assertIn("optional_packages", record["dependencies"])
+            self.assertIn("related_papers", record)
 
     def test_source_state_hashes_match(self) -> None:
         state = load_json(SKILL / "references" / "source-state.json")
@@ -110,6 +144,12 @@ class SkillBundleTests(unittest.TestCase):
         for key, relative in {
             "derived_papers_jsonl_sha256": "references/papers.jsonl",
             "repositories_json_sha256": "references/repositories.json",
+            "catalog_snapshot_sha256": "references/catalog-snapshot.json",
+            "routing_rules_sha256": "references/routing-rules.json",
+            "legacy_routing_review_sha256": "references/legacy-routing-review.json",
+            "archive_records_sha256": "references/archive-records.json",
+            "paper_selection_metadata_sha256": "references/paper-selection-metadata.json",
+            "paper_repository_relations_sha256": "references/paper-repository-relations.json",
         }.items():
             digest = hashlib.sha256((SKILL / relative).read_bytes()).hexdigest()
             self.assertEqual(digest, expected[key])
@@ -161,11 +201,29 @@ class SkillBundleTests(unittest.TestCase):
         )
         self.assertTrue(json.loads(validate.stdout)["ok"])
 
+        rebuild = subprocess.run(
+            [
+                sys.executable,
+                str(SKILL / "scripts" / "rebuild_indexes.py"),
+                "--check",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        self.assertTrue(json.loads(rebuild.stdout)["ok"])
+
     def test_evaluation_surfaces_are_complete(self) -> None:
         evals = load_json(SKILL / "evals" / "evals.json")
         triggers = load_json(SKILL / "evals" / "trigger-queries.json")
-        results = load_json(SKILL / "evals" / "results-v1.0.0.json")
-        self.assertEqual(len(evals["cases"]), 5)
+        fixtures = load_json(SKILL / "evals" / "fixtures.json")
+        results = load_json(SKILL / "evals" / "results-v1.1.0.json")
+        self.assertEqual(evals["skill_name"], "asi-proxy-phase-skill")
+        self.assertEqual(len(evals["evals"]), 9)
+        self.assertTrue(
+            all(case["assertions"] for case in evals["evals"])
+        )
+        self.assertEqual(len(fixtures["fixtures"]), 8)
         self.assertEqual(len(triggers["should_trigger"]), 10)
         self.assertEqual(len(triggers["should_not_trigger"]), 10)
         all_ids = [
@@ -174,14 +232,51 @@ class SkillBundleTests(unittest.TestCase):
             for q in triggers[key]
         ]
         self.assertEqual(len(all_ids), len(set(all_ids)))
-        self.assertEqual(
-            results["forward_summary"]["critical_assertion_cases_passed"], 5
-        )
-        self.assertEqual(results["forward_summary"]["validated_skill_packets"], 4)
-        self.assertEqual(results["forward_summary"]["packet_dimension_count"], 13)
-        self.assertEqual(results["trigger_summary"]["decisions_total"], 60)
-        self.assertEqual(results["trigger_summary"]["accuracy"], 1.0)
+        self.assertEqual(results["skill_name"], "asi-proxy-phase-skill")
+        self.assertEqual(results["baseline_version"], "v1.0.1")
+        self.assertEqual(results["status"], "complete")
+        self.assertTrue(results["final_results"]["critical_assertions_passed"])
         self.assertTrue(results["release_decision"]["passed"])
+        self.assertEqual(results["trigger_evaluation"]["candidate_accuracy"], 1.0)
+        self.assertTrue(all(results["comparison"].get(key) for key in (
+            "source_accuracy_at_least_baseline",
+            "unknown_preservation_at_least_baseline",
+            "rollback_at_least_baseline",
+            "non_claims_at_least_baseline",
+            "time_to_first_success_at_least_baseline",
+        )))
+        self.assertEqual(len(results["receipts"]), 9)
+        for receipt in results["receipts"]:
+            path = SKILL / "evals" / receipt["path"]
+            self.assertTrue(path.is_file(), receipt["path"])
+            self.assertEqual(
+                hashlib.sha256(path.read_bytes()).hexdigest(),
+                receipt["sha256"],
+            )
+        packet_paths = sorted(
+            (SKILL / "evals" / "receipts" / "v1.1.0" / "artifacts").glob(
+                "run-*-p*.json"
+            )
+        )
+        self.assertEqual(len(packet_paths), 9)
+        schema = load_json(SKILL / "assets" / "intervention-packet.schema.json")
+        standard_validator = Draft202012Validator(schema)
+        for path in packet_paths:
+            packet = load_json(path)
+            self.assertEqual(list(standard_validator.iter_errors(packet)), [], path.name)
+            self.assertEqual(set(packet["phase_assessment"]), DIMENSIONS)
+            self.assertIsNot(packet["candidate_gate"]["candidate_regime"], True)
+            bundled = subprocess.run(
+                [
+                    sys.executable,
+                    str(SKILL / "scripts" / "validate_packet.py"),
+                    str(path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bundled.returncode, 0, bundled.stderr)
 
     def test_english_and_public_only_release_text(self) -> None:
         paths = [

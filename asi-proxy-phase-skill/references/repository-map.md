@@ -1,5 +1,14 @@
 # Public repository map
 
+## Contents
+
+- [Scope and provenance](#scope-and-provenance)
+- [Start here](#start-here)
+- [Role classification](#role-classification)
+- [Dimension-to-repository routing](#dimension-to-repository-routing)
+- [Overlap and substitution](#overlap-and-substitution)
+- [Selection checklist](#selection-checklist)
+
 This map helps a first-time agent choose evidence and tools without reading all 53 repositories.
 The machine-readable source of truth is [`repositories.json`](repositories.json).
 
@@ -8,12 +17,15 @@ The machine-readable source of truth is [`repositories.json`](repositories.json)
 - Owner: `kadubon`
 - Inventory endpoint:
   `https://api.github.com/users/kadubon/repos?per_page=100&type=public&sort=full_name`
-- Observation date: 2026-07-30
-- Included: exactly 53 public repositories returned by that endpoint
-- Excluded: every private repository and every local unpublished source
-- Pin: the full 40-character default-branch HEAD SHA observed through the public GitHub API
-- License: `license_observation` is the API's repository-level SPDX observation. `NOASSERTION`
-  means no license was identified there; it is not permission to copy code.
+- Observation: 54 public repositories were listed on 2026-07-30.
+- Included: 53 upstream research and implementation repositories.
+- Explicitly excluded: `asi-proxy-phase-skill`, because it is this derived index rather
+  than an upstream source.
+- Also excluded: every private repository and every local unpublished source.
+- Pin: each entry records the full 40-character default-branch HEAD SHA and commit date.
+- License: each entry separates the GitHub API SPDX observation from the pinned root
+  license file path, SHA-256, and detected SPDX text. `NOASSERTION` is not permission
+  to copy code.
 
 Descriptions, topics, public artifacts, activity, and release labels can support navigation and a
 maturity observation. They do not measure scientific validity, security, adoption, or effect size.
@@ -130,8 +142,11 @@ Read [`intervention-playbooks.md`](intervention-playbooks.md) before composing a
 Before selecting a repository, confirm:
 
 - the repository is pinned to the exact SHA in `repositories.json`;
-- its role is not `historical_exploratory`;
-- any `NOASSERTION` license has been reviewed before copying or redistribution;
+- its `selection_eligibility` is `default` or the stated condition for `conditional`
+  use has been satisfied;
+- its role is not `historical_exploratory` or `research_source` for a default
+  intervention;
+- any `NOASSERTION` license remains context-only until permission is established;
 - the workspace can satisfy its stated dependencies and interfaces;
 - the mechanism addresses the observed binding dimension;
 - an independent validation and rollback path exist;

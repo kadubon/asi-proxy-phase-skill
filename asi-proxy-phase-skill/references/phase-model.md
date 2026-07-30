@@ -1,5 +1,15 @@
 # Protocol-relative ASI-proxy phase model
 
+## Contents
+
+- [Scientific boundary](#scientific-boundary)
+- [State and flow](#state-and-flow)
+- [The 13 readiness dimensions](#the-13-readiness-dimensions)
+- [Readiness, proxy capital, and reproduction](#readiness-proxy-capital-and-reproduction)
+- [Candidate-regime gate](#candidate-regime-gate)
+- [How an agent should use the model](#how-an-agent-should-use-the-model)
+- [Required non-claims](#required-non-claims)
+
 This reference condenses the operational model implemented by
 [`kadubon/asi-proxy-phase-growth-simulator`](https://github.com/kadubon/asi-proxy-phase-growth-simulator).
 Use the pinned simulator repository in `repositories.json` when exact equations, defaults, or code
@@ -120,7 +130,7 @@ the configured `hold_steps`:
 3. residual debt divided by capital stays below its threshold;
 4. verification coverage reaches its threshold;
 5. resource stock stays above its floor;
-6. no critical unknown remains; and
+6. no unresolved uncertain input or critical unknown remains; and
 7. all conditions persist for the complete hold period.
 
 A failed gate, a missing observation, or no-transition result is a valid outcome. Never relabel it

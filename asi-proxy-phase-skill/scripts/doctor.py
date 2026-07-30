@@ -9,10 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import sys
+from argparse import Namespace
 from pathlib import Path
 from typing import Any
+
+import init_packet
+import query_sources
+import validate_packet
 
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -56,6 +60,12 @@ def main() -> int:
         SKILL_ROOT / "references" / "papers.jsonl",
         SKILL_ROOT / "references" / "repositories.json",
         SKILL_ROOT / "references" / "source-state.json",
+        SKILL_ROOT / "references" / "catalog-snapshot.json",
+        SKILL_ROOT / "references" / "routing-rules.json",
+        SKILL_ROOT / "references" / "archive-records.json",
+        SKILL_ROOT / "references" / "legacy-routing-review.json",
+        SKILL_ROOT / "references" / "paper-selection-metadata.json",
+        SKILL_ROOT / "references" / "paper-repository-relations.json",
         SKILL_ROOT / "assets" / "intervention-packet.schema.json",
         SKILL_ROOT / "assets" / "intervention-packet.example.json",
     ]
@@ -94,7 +104,7 @@ def main() -> int:
             )
         )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        checks.append(result("paper-index", False, str(exc)))
+        checks.append(result("paper-index", False, type(exc).__name__))
 
     try:
         repositories = load_json(
@@ -111,31 +121,51 @@ def main() -> int:
         )
         checks.append(result("repository-index", repo_ok, f"records={len(repositories)}"))
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
-        checks.append(result("repository-index", False, str(exc)))
+        checks.append(result("repository-index", False, type(exc).__name__))
 
     try:
         state = load_json(SKILL_ROOT / "references" / "source-state.json")
         expected = state["hashes"]
-        actual_papers = sha256(SKILL_ROOT / "references" / "papers.jsonl")
-        actual_repositories = sha256(
-            SKILL_ROOT / "references" / "repositories.json"
-        )
-        hashes_ok = (
-            expected["derived_papers_jsonl_sha256"] == actual_papers
-            and expected["repositories_json_sha256"] == actual_repositories
-        )
+        hash_targets = {
+            "derived_papers_jsonl_sha256": "references/papers.jsonl",
+            "repositories_json_sha256": "references/repositories.json",
+            "catalog_snapshot_sha256": "references/catalog-snapshot.json",
+            "routing_rules_sha256": "references/routing-rules.json",
+            "legacy_routing_review_sha256": "references/legacy-routing-review.json",
+            "archive_records_sha256": "references/archive-records.json",
+            "paper_selection_metadata_sha256": "references/paper-selection-metadata.json",
+            "paper_repository_relations_sha256": "references/paper-repository-relations.json",
+        }
+        actual_hashes = {
+            key: sha256(SKILL_ROOT / relative)
+            for key, relative in hash_targets.items()
+        }
+        hashes_ok = all(expected.get(key) == value for key, value in actual_hashes.items())
         checks.append(
             result(
                 "internal-hashes",
                 hashes_ok,
+                "; ".join(f"{key}={value}" for key, value in actual_hashes.items()),
+            )
+        )
+        checks.append(
+            result(
+                "offline-rebuild-index-integrity",
                 (
-                    f"papers={actual_papers}; "
-                    f"repositories={actual_repositories}"
+                    expected.get("derived_papers_jsonl_sha256")
+                    == actual_hashes["derived_papers_jsonl_sha256"]
+                ),
+                (
+                    "bundled index matches its pinned derivation hash; "
+                    "run rebuild_indexes.py --check for full semantic reconstruction"
                 ),
             )
         )
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
-        checks.append(result("internal-hashes", False, str(exc)))
+        checks.append(result("internal-hashes", False, type(exc).__name__))
+        checks.append(
+            result("offline-rebuild-index-integrity", False, type(exc).__name__)
+        )
 
     repository_license = SKILL_ROOT.parent / "LICENSE"
     if repository_license.is_file():
@@ -148,49 +178,83 @@ def main() -> int:
         license_detail = "installed skill license is present"
     checks.append(result("license", license_ok, license_detail))
 
-    commands = [
-        (
-            "packet-example",
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "validate_packet.py"),
-                str(SKILL_ROOT / "assets" / "intervention-packet.example.json"),
-            ],
-        ),
-        (
-            "offline-search",
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "query_sources.py"),
-                "--query",
-                "verification provenance",
-                "--kind",
-                "all",
-                "--limit",
-                "2",
-            ],
-        ),
-    ]
-    for name, command in commands:
-        completed = subprocess.run(
-            command,
-            cwd=SKILL_ROOT,
-            capture_output=True,
-            check=False,
+    # Call the bundled pure-Python APIs in-process. This checks the same offline
+    # paths as their CLIs without paying five interpreter-startup costs.
+    try:
+        schema = load_json(
+            SKILL_ROOT / "assets" / "intervention-packet.schema.json"
         )
-        detail = (
-            completed.stdout.decode("ascii", errors="replace").strip()
-            if completed.returncode == 0
-            else completed.stderr.decode("utf-8", errors="replace").strip()
+        example = load_json(
+            SKILL_ROOT / "assets" / "intervention-packet.example.json"
         )
-        checks.append(result(name, completed.returncode == 0, detail[:500]))
+        example_errors = validate_packet.SchemaValidator(schema).validate(example)
+        checks.append(
+            result(
+                "packet-example",
+                not example_errors,
+                "schema-valid" if not example_errors else f"errors={len(example_errors)}",
+            )
+        )
+    except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        checks.append(result("packet-example", False, type(exc).__name__))
+
+    try:
+        search_records = [
+            *[("paper", record) for record in query_sources.load_papers()],
+            *[("repo", record) for record in query_sources.load_repositories()],
+        ]
+        search_results = query_sources.execute_search(
+            search_records,
+            "verification provenance",
+            "all",
+            False,
+        )
+        checks.append(
+            result(
+                "offline-search",
+                bool(search_results),
+                f"examined={len(search_records)}, matched={len(search_results)}",
+            )
+        )
+    except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        checks.append(result("offline-search", False, type(exc).__name__))
+
+    try:
+        initialized = init_packet.packet(
+            Namespace(
+                objective="Doctor fail-closed packet check.",
+                workspace=".",
+                evaluation_horizon="Not yet declared.",
+            )
+        )
+        initialization_errors = validate_packet.SchemaValidator(schema).validate(
+            initialized
+        )
+        checks.append(
+            result(
+                "fail-closed-packet-initialization",
+                not initialization_errors,
+                (
+                    "initialized and validated"
+                    if not initialization_errors
+                    else f"errors={len(initialization_errors)}"
+                ),
+            )
+        )
+    except (NameError, OSError, TypeError, ValueError, KeyError) as exc:
+        checks.append(
+            result("fail-closed-packet-initialization", False, type(exc).__name__)
+        )
 
     ok = all(check["passed"] for check in checks)
     json.dump(
         {
             "ok": ok,
-            "skill_root": str(SKILL_ROOT),
-            "python_executable": sys.executable,
+            "skill_root": ".",
+            "python_version": (
+                f"{sys.version_info.major}.{sys.version_info.minor}."
+                f"{sys.version_info.micro}"
+            ),
             "checks": checks,
         },
         sys.stdout,

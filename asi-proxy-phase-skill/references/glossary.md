@@ -1,5 +1,12 @@
 # Glossary
 
+## Contents
+
+- [Core model terms](#core-model-terms)
+- [Evidence and agency terms](#evidence-and-agency-terms)
+- [The 13 operational dimensions](#the-13-operational-dimensions)
+- [Research-corpus terms](#research-corpus-terms)
+
 Definitions in this file are operational conventions for the skill. They do not
 create natural constants or scientific certifications.
 
@@ -149,5 +156,12 @@ The extractive first sentence from the catalog abstract used for quick routing. 
 does not replace reading the source.
 
 **Routing metadata**
-Keyword-derived themes, method terms, and phase dimensions that help source
-selection. These labels are not scientific evaluations.
+Themes, method terms, and phase dimensions retained only with a versioned rule,
+catalog field, matched span, confidence, and review status. They help source
+selection and are not scientific evaluations.
+
+**Selection eligibility (`default`, `conditional`, `context_only`)**
+A source-use policy derived from pinned license, role, maturity, dependency, and
+evidence observations. `default` means eligible for consideration, not automatically
+correct. `conditional` requires the stated checks. `context_only` must not be chosen
+as the default intervention.
