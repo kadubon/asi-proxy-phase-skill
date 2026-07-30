@@ -15,8 +15,8 @@ real ASI, a forecast, or a scientifically proven phase transition.
 2. Inspect the user's declared workspace and record the evidence boundary.
 3. Search the bundled source snapshot:
 
-   ```bash
-   python scripts/query_sources.py --query "<problem>" --kind all --limit 8
+   ```text
+   uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "<problem>" --kind all --limit 8
    ```
 
 4. Read [the intervention playbooks](references/intervention-playbooks.md) for the
@@ -24,8 +24,8 @@ real ASI, a forecast, or a scientifically proven phase transition.
 5. Copy [the packet example](assets/intervention-packet.example.json), replace all
    example values, and validate it:
 
-   ```bash
-   python scripts/validate_packet.py path/to/intervention-packet.json
+   ```text
+   uv run --managed-python --python 3.11 --script scripts/validate_packet.py path/to/intervention-packet.json
    ```
 
 6. Implement and test the smallest evidence-supported intervention inside the declared

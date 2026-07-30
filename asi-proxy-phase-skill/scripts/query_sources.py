@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """Search the skill's pinned paper and repository indexes without network access."""
 
 from __future__ import annotations
@@ -79,7 +83,7 @@ def emit(payload: Any, *, pretty: bool = False) -> None:
     json.dump(
         payload,
         sys.stdout,
-        ensure_ascii=False,
+        ensure_ascii=True,
         indent=2 if pretty else None,
         sort_keys=True,
     )
@@ -227,6 +231,8 @@ def search(
         }
         if kind == "paper":
             result["metadata"] = {
+                "record_type": record.get("record_type"),
+                "catalog_sha256": record.get("catalog_sha256"),
                 "date_published": record.get("date_published"),
                 "themes": record.get("themes", record.get("subject", [])),
                 "methods": record.get("method_terms", record.get("methods", [])),

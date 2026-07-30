@@ -1,4 +1,8 @@
 #!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.11"
+# dependencies = []
+# ///
 """Check public source drift and optionally refresh factual metadata."""
 
 from __future__ import annotations
@@ -8,9 +12,11 @@ import datetime as dt
 import hashlib
 import json
 import os
+import re
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -30,6 +36,11 @@ HF_CATALOG_URL = (
     "resolve/v1.0.0/metadata/research-catalog.json"
 )
 USER_AGENT = "kadubon-asi-proxy-phase-skill-refresh/1.0"
+DERIVATIVE_EXCLUSIONS = {
+    "asi-proxy-phase-skill": (
+        "This repository is the derived skill itself, not an upstream research source."
+    )
+}
 
 
 def parse_args() -> argparse.Namespace:
@@ -70,7 +81,7 @@ def emit(payload: Any, *, pretty: bool = False) -> None:
     json.dump(
         payload,
         sys.stdout,
-        ensure_ascii=False,
+        ensure_ascii=True,
         indent=2 if pretty else None,
         sort_keys=True,
     )
@@ -86,7 +97,7 @@ def fetch_json(url: str, timeout: float) -> Any:
         "Accept": "application/json",
         "User-Agent": USER_AGENT,
     }
-    if url.startswith("https://api.github.com/users/kadubon/repos"):
+    if url.startswith("https://api.github.com/"):
         headers["X-GitHub-Api-Version"] = "2022-11-28"
         token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         if token:
@@ -97,8 +108,13 @@ def fetch_json(url: str, timeout: float) -> Any:
     )
     with urllib.request.urlopen(request, timeout=timeout) as response:
         final_url = response.geturl()
-        if url.startswith("https://api.github.com/users/kadubon/repos"):
-            if not final_url.startswith("https://api.github.com/users/kadubon/repos"):
+        if url.startswith("https://api.github.com/"):
+            if not final_url.startswith(
+                (
+                    "https://api.github.com/users/kadubon/repos",
+                    "https://api.github.com/repos/kadubon/",
+                )
+            ):
                 raise ValueError(f"unexpected GitHub redirect target: {final_url}")
         elif not final_url.startswith(
             (
@@ -135,6 +151,36 @@ def fetch_public_repositories(timeout: float) -> list[dict[str, Any]]:
     if any(not name for name in names) or len(names) != len(set(name.casefold() for name in names)):
         raise ValueError("GitHub public repository names are missing or duplicated")
     return records
+
+
+def fetch_repository_head(record: dict[str, Any], timeout: float) -> str:
+    name = urllib.parse.quote(str(record["name"]), safe="")
+    branch = urllib.parse.quote(str(record["default_branch"]), safe="")
+    payload = fetch_json(
+        f"https://api.github.com/repos/kadubon/{name}/commits/{branch}",
+        timeout,
+    )
+    sha = payload.get("sha") if isinstance(payload, dict) else None
+    if not isinstance(sha, str) or re.fullmatch(r"[0-9a-f]{40}", sha) is None:
+        raise ValueError(f"GitHub did not return a valid HEAD SHA for {record['name']}")
+    return sha
+
+
+def upstream_repositories(
+    records: list[dict[str, Any]], timeout: float
+) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
+    upstream: list[dict[str, Any]] = []
+    excluded: list[dict[str, str]] = []
+    for record in records:
+        name = str(record["name"])
+        reason = DERIVATIVE_EXCLUSIONS.get(name.casefold())
+        if reason:
+            excluded.append({"name": name, "reason": reason})
+            continue
+        observed = dict(record)
+        observed["_observed_head_sha"] = fetch_repository_head(record, timeout)
+        upstream.append(observed)
+    return upstream, excluded
 
 
 def fetch_public_catalog(timeout: float) -> dict[str, Any]:
@@ -281,6 +327,15 @@ def compare_repositories(
         local_record = local_by_name[key]
         public = public_repo_metadata(remote_by_name[key])
         fields: dict[str, dict[str, Any]] = {}
+        observed_head = remote_by_name[key].get("_observed_head_sha")
+        if (
+            isinstance(observed_head, str)
+            and local_record.get("head_sha") != observed_head
+        ):
+            fields["head_sha"] = {
+                "local": local_record.get("head_sha"),
+                "public": observed_head,
+            }
         for field, remote_value in public.items():
             aliases = {
                 "url": ("url", "html_url"),
@@ -305,7 +360,7 @@ def compare_repositories(
                     "name": str(remote_by_name[key]["name"]),
                     "fields": fields,
                     "pinned_head_sha": local_record.get("head_sha"),
-                    "head_refresh_required": "pushed_at" in fields,
+                    "head_refresh_required": "head_sha" in fields,
                 }
             )
     return {
@@ -410,7 +465,14 @@ def apply_repository_refresh(
                 updated[field] = value
                 changed = True
         updated["public_listing_status"] = "listed"
-        if prior_pushed != public["pushed_at"]:
+        observed_head = remote_by_name[key].get("_observed_head_sha")
+        if (
+            prior_pushed != public["pushed_at"]
+            or (
+                isinstance(observed_head, str)
+                and observed_head != prior.get("head_sha")
+            )
+        ):
             updated["head_refresh_required"] = True
         if changed:
             updated["needs_review"] = True
@@ -520,7 +582,10 @@ def main() -> int:
         local_papers = read_papers()
         source_state = read_source_state()
         excluded_dois = excluded_catalog_dois(source_state)
-        public_repositories = fetch_public_repositories(args.timeout)
+        observed_repositories = fetch_public_repositories(args.timeout)
+        public_repositories, derivative_exclusions = upstream_repositories(
+            observed_repositories, args.timeout
+        )
         catalog = fetch_public_catalog(args.timeout)
         catalog_digest = canonical_digest(catalog)
         repository_drift = compare_repositories(local_repositories, public_repositories)
@@ -552,7 +617,9 @@ def main() -> int:
         source_state["refresh"] = {
             "checked_at": dt.datetime.now(dt.timezone.utc).replace(microsecond=0).isoformat(),
             "github_endpoint": GITHUB_REPOS_URL.format(page="{page}"),
-            "github_public_repository_count": len(public_repositories),
+            "github_observed_public_repository_count": len(observed_repositories),
+            "github_upstream_source_count": len(public_repositories),
+            "derivative_exclusions": derivative_exclusions,
             "catalog_url": HF_CATALOG_URL,
             "catalog_record_count": len(catalog["records"]),
             "catalog_sha256": catalog_digest,
@@ -562,7 +629,7 @@ def main() -> int:
             REPOSITORIES_PATH,
             json.dumps(
                 refreshed_repositories,
-                ensure_ascii=False,
+                ensure_ascii=True,
                 indent=2,
                 sort_keys=True,
             )
@@ -571,13 +638,13 @@ def main() -> int:
         atomic_write(
             PAPERS_PATH,
             "".join(
-                json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n"
+                json.dumps(record, ensure_ascii=True, sort_keys=True) + "\n"
                 for record in refreshed_papers
             ),
         )
         atomic_write(
             SOURCE_STATE_PATH,
-            json.dumps(source_state, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+            json.dumps(source_state, ensure_ascii=True, indent=2, sort_keys=True) + "\n",
         )
         written = [
             str(REPOSITORIES_PATH),
@@ -591,7 +658,9 @@ def main() -> int:
         "drift": drift,
         "public_state": {
             "github_endpoint": GITHUB_REPOS_URL.format(page="{page}"),
-            "repository_count": len(public_repositories),
+            "observed_public_repository_count": len(observed_repositories),
+            "upstream_source_count": len(public_repositories),
+            "derivative_exclusions": derivative_exclusions,
             "catalog_url": HF_CATALOG_URL,
             "catalog_record_count": len(catalog["records"]),
             "catalog_sha256": catalog_digest,
@@ -600,8 +669,8 @@ def main() -> int:
         "paper_drift": paper_drift,
         "written": written,
         "notice": (
-            "The public user listing does not expose HEAD SHAs. A pushed_at change sets "
-            "head_refresh_required and never replaces the pinned head_sha."
+            "HEAD SHAs are checked from each upstream default branch. --write marks "
+            "changed records for review and never silently replaces a pinned head_sha."
         ),
     }
     emit(payload, pretty=args.pretty)
