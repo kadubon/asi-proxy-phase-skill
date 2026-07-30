@@ -13,6 +13,7 @@ import json
 import re
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -116,13 +117,18 @@ def source_text(record: dict[str, Any], field: str) -> str:
     return str(value or "")
 
 
-def phrase_match(text: str, phrase: str) -> re.Match[str] | None:
+@lru_cache(maxsize=None)
+def phrase_pattern(phrase: str) -> re.Pattern[str]:
     escaped = re.escape(phrase)
     if phrase[:1].isalnum():
         escaped = r"(?<![A-Za-z0-9])" + escaped
     if phrase[-1:].isalnum():
         escaped += r"(?![A-Za-z0-9])"
-    return re.search(escaped, text, re.IGNORECASE)
+    return re.compile(escaped, re.IGNORECASE)
+
+
+def phrase_match(text: str, phrase: str) -> re.Match[str] | None:
+    return phrase_pattern(phrase).search(text)
 
 
 def route_group(

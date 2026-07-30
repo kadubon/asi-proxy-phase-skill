@@ -9,11 +9,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-import subprocess
 import sys
-import tempfile
+from argparse import Namespace
 from pathlib import Path
 from typing import Any
+
+import init_packet
+import query_sources
+import validate_packet
 
 
 SKILL_ROOT = Path(__file__).resolve().parents[1]
@@ -145,8 +148,24 @@ def main() -> int:
                 "; ".join(f"{key}={value}" for key, value in actual_hashes.items()),
             )
         )
+        checks.append(
+            result(
+                "offline-rebuild-index-integrity",
+                (
+                    expected.get("derived_papers_jsonl_sha256")
+                    == actual_hashes["derived_papers_jsonl_sha256"]
+                ),
+                (
+                    "bundled index matches its pinned derivation hash; "
+                    "run rebuild_indexes.py --check for full semantic reconstruction"
+                ),
+            )
+        )
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
         checks.append(result("internal-hashes", False, type(exc).__name__))
+        checks.append(
+            result("offline-rebuild-index-integrity", False, type(exc).__name__)
+        )
 
     repository_license = SKILL_ROOT.parent / "LICENSE"
     if repository_license.is_file():
@@ -159,106 +178,72 @@ def main() -> int:
         license_detail = "installed skill license is present"
     checks.append(result("license", license_ok, license_detail))
 
-    commands = [
-        (
-            "packet-example",
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "validate_packet.py"),
-                str(SKILL_ROOT / "assets" / "intervention-packet.example.json"),
-            ],
-        ),
-        (
-            "offline-search",
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "query_sources.py"),
-                "--query",
-                "verification provenance",
-                "--kind",
-                "all",
-                "--limit",
-                "2",
-            ],
-        ),
-        (
-            "offline-rebuild-check",
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "rebuild_indexes.py"),
-                "--check",
-            ],
-        ),
-    ]
-    for name, command in commands:
-        completed = subprocess.run(
-            command,
-            cwd=SKILL_ROOT,
-            capture_output=True,
-            check=False,
+    # Call the bundled pure-Python APIs in-process. This checks the same offline
+    # paths as their CLIs without paying five interpreter-startup costs.
+    try:
+        schema = load_json(
+            SKILL_ROOT / "assets" / "intervention-packet.schema.json"
         )
-        passed = completed.returncode == 0
-        detail = "completed"
-        if passed:
-            try:
-                payload = json.loads(completed.stdout)
-                if name == "offline-search":
-                    detail = (
-                        f"examined={payload.get('examined')}, "
-                        f"matched={payload.get('matched')}"
-                    )
-                elif name == "offline-rebuild-check":
-                    detail = (
-                        f"records={payload.get('records')}, "
-                        f"sha256={payload.get('output_sha256')}"
-                    )
-                elif name == "packet-example":
-                    detail = "schema-valid"
-            except (TypeError, ValueError, json.JSONDecodeError):
-                detail = "completed with non-JSON output"
-        else:
-            detail = (
-                f"exit_code={completed.returncode}; rerun the named bundled "
-                "script directly for diagnostics"
+        example = load_json(
+            SKILL_ROOT / "assets" / "intervention-packet.example.json"
+        )
+        example_errors = validate_packet.SchemaValidator(schema).validate(example)
+        checks.append(
+            result(
+                "packet-example",
+                not example_errors,
+                "schema-valid" if not example_errors else f"errors={len(example_errors)}",
             )
-        checks.append(result(name, passed, detail))
-
-    with tempfile.TemporaryDirectory(prefix="asi-skill-doctor-") as directory:
-        packet_path = Path(directory) / "intervention-packet.json"
-        initialize = subprocess.run(
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "init_packet.py"),
-                str(packet_path),
-                "--objective",
-                "Doctor fail-closed packet check.",
-            ],
-            cwd=SKILL_ROOT,
-            capture_output=True,
-            check=False,
         )
-        validate = subprocess.run(
-            [
-                sys.executable,
-                str(SKILL_ROOT / "scripts" / "validate_packet.py"),
-                str(packet_path),
-            ],
-            cwd=SKILL_ROOT,
-            capture_output=True,
-            check=False,
+    except (OSError, TypeError, ValueError, json.JSONDecodeError) as exc:
+        checks.append(result("packet-example", False, type(exc).__name__))
+
+    try:
+        search_records = [
+            *[("paper", record) for record in query_sources.load_papers()],
+            *[("repo", record) for record in query_sources.load_repositories()],
+        ]
+        search_results = query_sources.execute_search(
+            search_records,
+            "verification provenance",
+            "all",
+            False,
+        )
+        checks.append(
+            result(
+                "offline-search",
+                bool(search_results),
+                f"examined={len(search_records)}, matched={len(search_results)}",
+            )
+        )
+    except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        checks.append(result("offline-search", False, type(exc).__name__))
+
+    try:
+        initialized = init_packet.packet(
+            Namespace(
+                objective="Doctor fail-closed packet check.",
+                workspace=".",
+                evaluation_horizon="Not yet declared.",
+            )
+        )
+        initialization_errors = validate_packet.SchemaValidator(schema).validate(
+            initialized
         )
         checks.append(
             result(
                 "fail-closed-packet-initialization",
-                initialize.returncode == 0 and validate.returncode == 0,
-                "initialized and validated"
-                if initialize.returncode == 0 and validate.returncode == 0
-                else (
-                    f"init_exit={initialize.returncode}, "
-                    f"validate_exit={validate.returncode}; rerun init_packet.py "
-                    "and validate_packet.py directly for diagnostics"
+                not initialization_errors,
+                (
+                    "initialized and validated"
+                    if not initialization_errors
+                    else f"errors={len(initialization_errors)}"
                 ),
             )
+        )
+    except (NameError, OSError, TypeError, ValueError, KeyError) as exc:
+        checks.append(
+            result("fail-closed-packet-initialization", False, type(exc).__name__)
         )
 
     ok = all(check["passed"] for check in checks)

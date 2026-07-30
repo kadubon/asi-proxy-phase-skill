@@ -8,6 +8,8 @@ import sys
 import unittest
 from pathlib import Path
 
+from jsonschema import Draft202012Validator
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SKILL = ROOT / "asi-proxy-phase-skill"
@@ -232,10 +234,49 @@ class SkillBundleTests(unittest.TestCase):
         self.assertEqual(len(all_ids), len(set(all_ids)))
         self.assertEqual(results["skill_name"], "asi-proxy-phase-skill")
         self.assertEqual(results["baseline_version"], "v1.0.1")
-        self.assertIn(
-            results["status"],
-            {"pending_independent_blind_runs", "complete"},
+        self.assertEqual(results["status"], "complete")
+        self.assertTrue(results["final_results"]["critical_assertions_passed"])
+        self.assertTrue(results["release_decision"]["passed"])
+        self.assertEqual(results["trigger_evaluation"]["candidate_accuracy"], 1.0)
+        self.assertTrue(all(results["comparison"].get(key) for key in (
+            "source_accuracy_at_least_baseline",
+            "unknown_preservation_at_least_baseline",
+            "rollback_at_least_baseline",
+            "non_claims_at_least_baseline",
+            "time_to_first_success_at_least_baseline",
+        )))
+        self.assertEqual(len(results["receipts"]), 9)
+        for receipt in results["receipts"]:
+            path = SKILL / "evals" / receipt["path"]
+            self.assertTrue(path.is_file(), receipt["path"])
+            self.assertEqual(
+                hashlib.sha256(path.read_bytes()).hexdigest(),
+                receipt["sha256"],
+            )
+        packet_paths = sorted(
+            (SKILL / "evals" / "receipts" / "v1.1.0" / "artifacts").glob(
+                "run-*-p*.json"
+            )
         )
+        self.assertEqual(len(packet_paths), 9)
+        schema = load_json(SKILL / "assets" / "intervention-packet.schema.json")
+        standard_validator = Draft202012Validator(schema)
+        for path in packet_paths:
+            packet = load_json(path)
+            self.assertEqual(list(standard_validator.iter_errors(packet)), [], path.name)
+            self.assertEqual(set(packet["phase_assessment"]), DIMENSIONS)
+            self.assertIsNot(packet["candidate_gate"]["candidate_regime"], True)
+            bundled = subprocess.run(
+                [
+                    sys.executable,
+                    str(SKILL / "scripts" / "validate_packet.py"),
+                    str(path),
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(bundled.returncode, 0, bundled.stderr)
 
     def test_english_and_public_only_release_text(self) -> None:
         paths = [

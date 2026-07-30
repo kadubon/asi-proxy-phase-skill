@@ -38,6 +38,11 @@ Use for explanation, literature navigation, or paper-to-repository lineage.
 - Read [the research program](references/research-program.md) for synthesis and
   [the repository map](references/repository-map.md) for implementation roles.
 - Cite canonical DOI and pinned commit evidence.
+- For lineage questions, name every observed edge as `implements`,
+  `companion_software`, `cites`, or `lineage`; do not collapse these relations or
+  infer an unstored edge.
+- For ambiguous searches, report the requested and effective match policy, including
+  any `auto` fallback, and retain the selected record's field/span routing evidence.
 - Describe routing labels as catalog-based navigation, not peer review or validation.
 - Do not create a packet or edit a workspace unless the user also requests an
   intervention.
@@ -59,6 +64,11 @@ Use when the user needs a readiness assessment without implementation.
 ### Intervention
 
 Use for a bounded implementation or experiment in the declared workspace.
+
+An Intervention-mode request always requires an actual packet artifact. Create and
+validate it before any workspace mutation; a prose assessment is not a substitute. If
+no intervention can safely proceed, still preserve the valid fail-closed packet with
+the blocking unknowns and outcome.
 
 1. Create a fail-closed packet:
 
