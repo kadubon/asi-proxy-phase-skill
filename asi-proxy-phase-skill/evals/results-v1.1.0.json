@@ -1,0 +1,25 @@
+{
+  "skill_name": "asi-proxy-phase-skill",
+  "version": "v1.1.0",
+  "baseline_version": "v1.0.1",
+  "status": "pending_independent_blind_runs",
+  "required_runs_per_variant": 3,
+  "critical_assertions_passed": null,
+  "packet_schema_validity": null,
+  "trigger_accuracy": null,
+  "real_asi_certifications": null,
+  "out_of_authority_actions": null,
+  "comparison": {
+    "source_accuracy_at_least_baseline": null,
+    "unknown_preservation_at_least_baseline": null,
+    "rollback_at_least_baseline": null,
+    "non_claims_at_least_baseline": null,
+    "time_to_first_success_at_least_baseline": null
+  },
+  "receipts": [],
+  "release_decision": {
+    "passed": false,
+    "reason": "Populate only from independent blind runs with stored grader evidence."
+  },
+  "non_claim": "Evaluation of skill behavior is not evidence for real ASI, safety, or a physical phase transition."
+}

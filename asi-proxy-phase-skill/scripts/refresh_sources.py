@@ -35,7 +35,7 @@ HF_CATALOG_URL = (
     "https://huggingface.co/datasets/kadubon/paper-tex-corpus/"
     "resolve/v1.0.0/metadata/research-catalog.json"
 )
-USER_AGENT = "kadubon-asi-proxy-phase-skill-refresh/1.0"
+USER_AGENT = "kadubon-asi-proxy-phase-skill-refresh/1.1"
 DERIVATIVE_EXCLUSIONS = {
     "asi-proxy-phase-skill": (
         "This repository is the derived skill itself, not an upstream research source."
@@ -303,7 +303,7 @@ def repo_field(record: dict[str, Any], field: str) -> Any:
         if key in record:
             value = record[key]
             if field == "license_spdx" and isinstance(value, dict):
-                return value.get("spdx_id")
+                return value.get("api_spdx") or value.get("spdx_id")
             if field == "license_spdx" and isinstance(value, str):
                 if value.casefold() in {
                     "no license file detected",
@@ -462,7 +462,11 @@ def apply_repository_refresh(
         prior_pushed = repo_field(prior, "pushed_at")
         for field, value in public.items():
             if repo_field(prior, field) != value:
-                updated[field] = value
+                if field == "license_spdx" and isinstance(updated.get("license"), dict):
+                    updated["license"] = dict(updated["license"])
+                    updated["license"]["api_spdx"] = value
+                else:
+                    updated[field] = value
                 changed = True
         updated["public_listing_status"] = "listed"
         observed_head = remote_by_name[key].get("_observed_head_sha")
@@ -570,6 +574,38 @@ def atomic_write(path: Path, content: str) -> None:
             temporary.unlink()
 
 
+def atomic_write_many(contents: dict[Path, str]) -> None:
+    originals = {
+        path: path.read_text(encoding="utf-8") if path.exists() else None
+        for path in contents
+    }
+    temporary_paths: dict[Path, Path] = {}
+    try:
+        for path, content in contents.items():
+            descriptor, temporary_name = tempfile.mkstemp(
+                prefix=f".{path.name}.", suffix=".tmp", dir=path.parent
+            )
+            temporary = Path(temporary_name)
+            temporary_paths[path] = temporary
+            with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(content)
+                handle.flush()
+                os.fsync(handle.fileno())
+        for path, temporary in temporary_paths.items():
+            os.replace(temporary, path)
+    except OSError:
+        for path, original in originals.items():
+            if original is not None:
+                atomic_write(path, original)
+            elif path.exists():
+                path.unlink()
+        raise
+    finally:
+        for temporary in temporary_paths.values():
+            if temporary.exists():
+                temporary.unlink()
+
+
 def main() -> int:
     args = parse_args()
     if args.timeout <= 0 or args.timeout > 120:
@@ -625,31 +661,40 @@ def main() -> int:
             "catalog_sha256": catalog_digest,
             "needs_review": True,
         }
-        atomic_write(
-            REPOSITORIES_PATH,
+        repositories_text = (
             json.dumps(
                 refreshed_repositories,
                 ensure_ascii=True,
                 indent=2,
                 sort_keys=True,
             )
-            + "\n",
+            + "\n"
         )
-        atomic_write(
-            PAPERS_PATH,
-            "".join(
-                json.dumps(record, ensure_ascii=True, sort_keys=True) + "\n"
-                for record in refreshed_papers
-            ),
+        papers_text = "".join(
+            json.dumps(record, ensure_ascii=True, sort_keys=True) + "\n"
+            for record in refreshed_papers
         )
-        atomic_write(
-            SOURCE_STATE_PATH,
-            json.dumps(source_state, ensure_ascii=True, indent=2, sort_keys=True) + "\n",
+        source_state.setdefault("hashes", {})[
+            "repositories_json_sha256"
+        ] = hashlib.sha256(repositories_text.encode("utf-8")).hexdigest()
+        source_state["hashes"]["derived_papers_jsonl_sha256"] = hashlib.sha256(
+            papers_text.encode("utf-8")
+        ).hexdigest()
+        state_text = (
+            json.dumps(source_state, ensure_ascii=True, indent=2, sort_keys=True)
+            + "\n"
+        )
+        atomic_write_many(
+            {
+                REPOSITORIES_PATH: repositories_text,
+                PAPERS_PATH: papers_text,
+                SOURCE_STATE_PATH: state_text,
+            }
         )
         written = [
-            str(REPOSITORIES_PATH),
-            str(PAPERS_PATH),
-            str(SOURCE_STATE_PATH),
+            "references/repositories.json",
+            "references/papers.jsonl",
+            "references/source-state.json",
         ]
 
     payload = {

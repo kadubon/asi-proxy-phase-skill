@@ -1,5 +1,14 @@
 # Research Program Guide
 
+## Contents
+
+- [Purpose and evidential status](#purpose-and-evidential-status)
+- [Seven connected themes](#seven-connected-themes)
+- [How the themes map to phase diagnosis](#how-the-themes-map-to-phase-diagnosis)
+- [Recommended reading workflow](#recommended-reading-workflow)
+- [Corpus record policy](#corpus-record-policy)
+- [Boundaries](#boundaries)
+
 ## Purpose and evidential status
 
 This guide condenses the paper corpus into a navigation layer for an agent using the
@@ -8,6 +17,9 @@ benchmark, or evidence that artificial superintelligence exists. The corpus cons
 primarily of preprints and formal proposals. Use each paper as a source of hypotheses,
 definitions, failure modes, and candidate mechanisms; verify any claim against the
 paper, executable evidence, and the current workspace before acting on it.
+This synthesis is a navigation layer derived from catalog titles, abstracts, and
+keywords. It does not assert that every paper endorses the synthesis or that a
+catalog-level relation survives full-text review.
 
 The unifying research question is:
 
@@ -34,6 +46,12 @@ Use this theme when the task concerns self-modification, capability growth,
 autonomous research, emergence, or a transition from one-off outputs to durable
 procedures. Do not infer improvement from output volume alone.
 
+Representative catalog anchors: CAIT
+(`10.5281/zenodo.20061296`) for certified capability reproduction and ECPT
+(`10.5281/zenodo.20535654`) for execution-available capability propagation.
+These are formal/navigation anchors, not evidence that recursive improvement occurs
+in a deployed system.
+
 ### 2. Observable-only and no-meta assurance
 
 This theme asks how an agent can operate without an assumed hidden, infallible
@@ -45,6 +63,11 @@ of external evidence.
 
 Use this theme for verification bottlenecks, claim release, authority migration,
 proof-carrying workflows, audit closure, or uncertainty that must remain visible.
+
+Representative catalog anchors: typed autonomous research-claim certification
+(`10.5281/zenodo.19427818`) and Verifier Ecology Theory
+(`10.5281/zenodo.21147093`). Their finite validators remain scoped to declared
+records and procedures.
 
 ### 3. Semantics, memory, and persistence
 
@@ -58,6 +81,11 @@ Use this theme for memory promotion, stale evidence, semantic translation,
 long-context search, continuity, or the risk that a changing evaluator invalidates
 an apparent gain.
 
+Representative catalog anchors: MemoryFlow
+(`10.5281/zenodo.18136347`) and Sovereign Epistemic Commons
+(`10.5281/zenodo.18997828`). Catalog summaries support this routing; persistent
+semantic validity still requires task-specific evidence.
+
 ### 4. Thermodynamic and physical constraints
 
 The corpus treats energy, exergy, compute, I/O, finite resources, physical ledgers,
@@ -68,6 +96,11 @@ institutional production.
 
 Use this theme when an intervention may improve a score while exhausting compute,
 verification labor, energy, bandwidth, or operational reserves.
+
+Representative catalog anchors: thermodynamic lower bounds for inference-memory
+dynamics (`10.5281/zenodo.17946113`) and evidence-carrying physical ledgers
+(`10.5281/zenodo.21531413`). Variational free-energy language alone is not routed as
+physical resource accounting.
 
 ### 5. Mathematical structures
 
@@ -80,6 +113,11 @@ multi-scale organization.
 Use this theme to obtain a formal model or compositional interface. Do not substitute
 formal elegance for empirical calibration or executable evidence.
 
+Representative catalog anchors: the unified computational-autopoiesis/category
+theory synthesis (`10.5281/zenodo.16420862`) and Fractal Category Theory
+(`10.5281/zenodo.17292137`). Mathematical structure is not an implementation or
+empirical-effect claim.
+
 ### 6. AI systems and operations
 
 Operational papers address LLM routing, inference reuse, agent workflows, benchmark
@@ -89,6 +127,11 @@ machine-readable artifacts and diagnostics that can be reproduced locally.
 
 Use this theme when translating a theoretical construct into code, a test harness,
 a schema, a runtime gate, or a resource-matched experiment.
+
+Representative catalog anchors: certified workflow conversion
+(`10.5281/zenodo.19994795`) and verification-limited intelligence acceleration
+(`10.5281/zenodo.18436828`). Use their pinned companion repositories only after
+checking license, dependencies, and local fit.
 
 ### 7. Governance, welfare, and coexistence
 
@@ -101,6 +144,11 @@ justify.
 Use this theme when capability changes affect people, institutions, authorization,
 or welfare. A technical gain does not override consent, authority, or external
 governance requirements.
+
+Representative catalog anchors: Consent-Bounded Contact Theory
+(`10.5281/zenodo.20678428`) and Asymmetric Coexistence Theory
+(`10.5281/zenodo.20694904`). They supply problem framings, not legal authority or
+evidence of real-world welfare effects.
 
 ## How the themes map to phase diagnosis
 

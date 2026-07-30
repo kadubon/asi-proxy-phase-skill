@@ -42,23 +42,30 @@ jobs:
         run: uv sync --frozen --managed-python --python ${{ matrix.python }}
 
       - name: Validate the Agent Skills specification
-        run: uv run --frozen skills-ref validate asi-proxy-phase-skill
+        run: uv run --frozen --managed-python --python ${{ matrix.python }} skills-ref validate asi-proxy-phase-skill
 
       - name: Run the skill-creator quick validator
-        run: uv run --frozen python tools/quick_validate.py asi-proxy-phase-skill
+        run: uv run --frozen --managed-python --python ${{ matrix.python }} python tools/quick_validate.py asi-proxy-phase-skill
 
       - name: Run unit and integration tests
-        run: uv run --frozen python -m unittest discover -s tests -v
+        run: uv run --frozen --managed-python --python ${{ matrix.python }} python -m unittest discover -s tests -v
+
+      - name: Audit release sources for local paths and credentials
+        run: uv run --frozen --managed-python --python ${{ matrix.python }} python tools/audit_release.py
 
       - name: Compile scripts
-        run: uv run --frozen python -m compileall -q asi-proxy-phase-skill/scripts tools tests
+        run: uv run --frozen --managed-python --python ${{ matrix.python }} python -m compileall -q asi-proxy-phase-skill/scripts tools tests
 
       - name: Smoke-test the installed runtime path
         working-directory: asi-proxy-phase-skill
         run: |
           uv run --managed-python --python ${{ matrix.python }} --script scripts/doctor.py
           uv run --managed-python --python ${{ matrix.python }} --script scripts/query_sources.py --query "verification provenance" --kind all --limit 3
+          uv run --managed-python --python ${{ matrix.python }} --script scripts/init_packet.py ci-packet.json --objective "CI fail-closed packet"
           uv run --managed-python --python ${{ matrix.python }} --script scripts/validate_packet.py assets/intervention-packet.example.json
+          uv run --managed-python --python ${{ matrix.python }} --script scripts/validate_packet.py ci-packet.json
+          uv run --managed-python --python ${{ matrix.python }} --script scripts/rebuild_indexes.py --check
+          rm ci-packet.json
 
       - name: Require a clean worktree after read-only commands
         run: git diff --exit-code
@@ -82,25 +89,29 @@ jobs:
 
       - name: Build twice and compare
         run: |
-          uv run --frozen python tools/build_release.py --version v1.0.1 --output-dir dist-a
-          uv run --frozen python tools/build_release.py --version v1.0.1 --output-dir dist-b
-          cmp dist-a/asi-proxy-phase-skill-v1.0.1.zip dist-b/asi-proxy-phase-skill-v1.0.1.zip
+          uv run --frozen python tools/build_release.py --version v1.1.0 --output-dir dist-a
+          uv run --frozen python tools/build_release.py --version v1.1.0 --output-dir dist-b
+          cmp dist-a/asi-proxy-phase-skill-v1.1.0.zip dist-b/asi-proxy-phase-skill-v1.1.0.zip
+          uv run --frozen python tools/audit_release.py --zip dist-a/asi-proxy-phase-skill-v1.1.0.zip
 
       - name: Validate the extracted skill as installed
         run: |
           mkdir -p "release install/.agents/skills"
-          unzip -q dist-a/asi-proxy-phase-skill-v1.0.1.zip -d "release install/.agents/skills"
+          unzip -q dist-a/asi-proxy-phase-skill-v1.1.0.zip -d "release install/.agents/skills"
           cd "release install/.agents/skills/asi-proxy-phase-skill"
           uv run --managed-python --python 3.11 --script scripts/doctor.py
           uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "verification provenance" --kind all --limit 2
+          uv run --managed-python --python 3.11 --script scripts/init_packet.py ci-packet.json --objective "Release CI fail-closed packet"
           uv run --managed-python --python 3.11 --script scripts/validate_packet.py assets/intervention-packet.example.json
+          uv run --managed-python --python 3.11 --script scripts/validate_packet.py ci-packet.json
+          uv run --managed-python --python 3.11 --script scripts/rebuild_indexes.py --check
           uv run --frozen --project ../../../.. skills-ref validate "$(pwd)"
 
       - name: Upload verified release files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: asi-proxy-phase-skill-v1.0.1
+          name: asi-proxy-phase-skill-v1.1.0
           path: |
-            dist-a/asi-proxy-phase-skill-v1.0.1.zip
-            dist-a/asi-proxy-phase-skill-v1.0.1.zip.sha256
+            dist-a/asi-proxy-phase-skill-v1.1.0.zip
+            dist-a/asi-proxy-phase-skill-v1.1.0.zip.sha256
           if-no-files-found: error

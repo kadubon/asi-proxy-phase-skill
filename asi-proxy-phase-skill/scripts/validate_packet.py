@@ -234,13 +234,22 @@ def read_json(path: Path, label: str) -> Any:
     try:
         return json.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError as exc:
-        raise ValueError(f"{label} not found: {path}") from exc
+        raise ValueError(f"{label} not found: {display_path(path)}") from exc
     except UnicodeDecodeError as exc:
-        raise ValueError(f"{label} is not valid UTF-8: {path}") from exc
+        raise ValueError(
+            f"{label} is not valid UTF-8: {display_path(path)}"
+        ) from exc
     except json.JSONDecodeError as exc:
         raise ValueError(
             f"{label} is invalid JSON at line {exc.lineno}, column {exc.colno}: {exc.msg}"
         ) from exc
+
+
+def display_path(path: Path) -> str:
+    try:
+        return path.resolve().relative_to(Path.cwd().resolve()).as_posix()
+    except ValueError:
+        return path.name
 
 
 def main() -> int:
@@ -252,14 +261,15 @@ def main() -> int:
             raise ValueError("schema root must be an object")
         errors = sorted(set(SchemaValidator(schema).validate(packet)))
     except (OSError, ValueError) as exc:
-        print(f"validate_packet: {exc}", file=sys.stderr)
-        emit({"ok": False, "error": str(exc)}, pretty=args.pretty)
+        message = str(exc) if isinstance(exc, ValueError) else type(exc).__name__
+        print(f"validate_packet: {message}", file=sys.stderr)
+        emit({"ok": False, "error": message}, pretty=args.pretty)
         return 2
 
     result = {
         "ok": not errors,
-        "packet": str(args.packet),
-        "schema": str(args.schema),
+        "packet": display_path(args.packet),
+        "schema": display_path(args.schema),
         "schema_version": packet.get("schema_version")
         if isinstance(packet, dict)
         else None,

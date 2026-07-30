@@ -11,6 +11,7 @@ import hashlib
 import json
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +57,12 @@ def main() -> int:
         SKILL_ROOT / "references" / "papers.jsonl",
         SKILL_ROOT / "references" / "repositories.json",
         SKILL_ROOT / "references" / "source-state.json",
+        SKILL_ROOT / "references" / "catalog-snapshot.json",
+        SKILL_ROOT / "references" / "routing-rules.json",
+        SKILL_ROOT / "references" / "archive-records.json",
+        SKILL_ROOT / "references" / "legacy-routing-review.json",
+        SKILL_ROOT / "references" / "paper-selection-metadata.json",
+        SKILL_ROOT / "references" / "paper-repository-relations.json",
         SKILL_ROOT / "assets" / "intervention-packet.schema.json",
         SKILL_ROOT / "assets" / "intervention-packet.example.json",
     ]
@@ -94,7 +101,7 @@ def main() -> int:
             )
         )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
-        checks.append(result("paper-index", False, str(exc)))
+        checks.append(result("paper-index", False, type(exc).__name__))
 
     try:
         repositories = load_json(
@@ -111,31 +118,35 @@ def main() -> int:
         )
         checks.append(result("repository-index", repo_ok, f"records={len(repositories)}"))
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
-        checks.append(result("repository-index", False, str(exc)))
+        checks.append(result("repository-index", False, type(exc).__name__))
 
     try:
         state = load_json(SKILL_ROOT / "references" / "source-state.json")
         expected = state["hashes"]
-        actual_papers = sha256(SKILL_ROOT / "references" / "papers.jsonl")
-        actual_repositories = sha256(
-            SKILL_ROOT / "references" / "repositories.json"
-        )
-        hashes_ok = (
-            expected["derived_papers_jsonl_sha256"] == actual_papers
-            and expected["repositories_json_sha256"] == actual_repositories
-        )
+        hash_targets = {
+            "derived_papers_jsonl_sha256": "references/papers.jsonl",
+            "repositories_json_sha256": "references/repositories.json",
+            "catalog_snapshot_sha256": "references/catalog-snapshot.json",
+            "routing_rules_sha256": "references/routing-rules.json",
+            "legacy_routing_review_sha256": "references/legacy-routing-review.json",
+            "archive_records_sha256": "references/archive-records.json",
+            "paper_selection_metadata_sha256": "references/paper-selection-metadata.json",
+            "paper_repository_relations_sha256": "references/paper-repository-relations.json",
+        }
+        actual_hashes = {
+            key: sha256(SKILL_ROOT / relative)
+            for key, relative in hash_targets.items()
+        }
+        hashes_ok = all(expected.get(key) == value for key, value in actual_hashes.items())
         checks.append(
             result(
                 "internal-hashes",
                 hashes_ok,
-                (
-                    f"papers={actual_papers}; "
-                    f"repositories={actual_repositories}"
-                ),
+                "; ".join(f"{key}={value}" for key, value in actual_hashes.items()),
             )
         )
     except (OSError, TypeError, KeyError, ValueError, json.JSONDecodeError) as exc:
-        checks.append(result("internal-hashes", False, str(exc)))
+        checks.append(result("internal-hashes", False, type(exc).__name__))
 
     repository_license = SKILL_ROOT.parent / "LICENSE"
     if repository_license.is_file():
@@ -170,6 +181,14 @@ def main() -> int:
                 "2",
             ],
         ),
+        (
+            "offline-rebuild-check",
+            [
+                sys.executable,
+                str(SKILL_ROOT / "scripts" / "rebuild_indexes.py"),
+                "--check",
+            ],
+        ),
     ]
     for name, command in commands:
         completed = subprocess.run(
@@ -178,19 +197,79 @@ def main() -> int:
             capture_output=True,
             check=False,
         )
-        detail = (
-            completed.stdout.decode("ascii", errors="replace").strip()
-            if completed.returncode == 0
-            else completed.stderr.decode("utf-8", errors="replace").strip()
+        passed = completed.returncode == 0
+        detail = "completed"
+        if passed:
+            try:
+                payload = json.loads(completed.stdout)
+                if name == "offline-search":
+                    detail = (
+                        f"examined={payload.get('examined')}, "
+                        f"matched={payload.get('matched')}"
+                    )
+                elif name == "offline-rebuild-check":
+                    detail = (
+                        f"records={payload.get('records')}, "
+                        f"sha256={payload.get('output_sha256')}"
+                    )
+                elif name == "packet-example":
+                    detail = "schema-valid"
+            except (TypeError, ValueError, json.JSONDecodeError):
+                detail = "completed with non-JSON output"
+        else:
+            detail = (
+                f"exit_code={completed.returncode}; rerun the named bundled "
+                "script directly for diagnostics"
+            )
+        checks.append(result(name, passed, detail))
+
+    with tempfile.TemporaryDirectory(prefix="asi-skill-doctor-") as directory:
+        packet_path = Path(directory) / "intervention-packet.json"
+        initialize = subprocess.run(
+            [
+                sys.executable,
+                str(SKILL_ROOT / "scripts" / "init_packet.py"),
+                str(packet_path),
+                "--objective",
+                "Doctor fail-closed packet check.",
+            ],
+            cwd=SKILL_ROOT,
+            capture_output=True,
+            check=False,
         )
-        checks.append(result(name, completed.returncode == 0, detail[:500]))
+        validate = subprocess.run(
+            [
+                sys.executable,
+                str(SKILL_ROOT / "scripts" / "validate_packet.py"),
+                str(packet_path),
+            ],
+            cwd=SKILL_ROOT,
+            capture_output=True,
+            check=False,
+        )
+        checks.append(
+            result(
+                "fail-closed-packet-initialization",
+                initialize.returncode == 0 and validate.returncode == 0,
+                "initialized and validated"
+                if initialize.returncode == 0 and validate.returncode == 0
+                else (
+                    f"init_exit={initialize.returncode}, "
+                    f"validate_exit={validate.returncode}; rerun init_packet.py "
+                    "and validate_packet.py directly for diagnostics"
+                ),
+            )
+        )
 
     ok = all(check["passed"] for check in checks)
     json.dump(
         {
             "ok": ok,
-            "skill_root": str(SKILL_ROOT),
-            "python_executable": sys.executable,
+            "skill_root": ".",
+            "python_version": (
+                f"{sys.version_info.major}.{sys.version_info.minor}."
+                f"{sys.version_info.micro}"
+            ),
             "checks": checks,
         },
         sys.stdout,
