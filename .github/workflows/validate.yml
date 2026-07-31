@@ -89,15 +89,15 @@ jobs:
 
       - name: Build twice and compare
         run: |
-          uv run --frozen python tools/build_release.py --version v1.1.0 --output-dir dist-a
-          uv run --frozen python tools/build_release.py --version v1.1.0 --output-dir dist-b
-          cmp dist-a/asi-proxy-phase-skill-v1.1.0.zip dist-b/asi-proxy-phase-skill-v1.1.0.zip
-          uv run --frozen python tools/audit_release.py --zip dist-a/asi-proxy-phase-skill-v1.1.0.zip
+          uv run --frozen python tools/build_release.py --version v1.1.1 --output-dir dist-a
+          uv run --frozen python tools/build_release.py --version v1.1.1 --output-dir dist-b
+          cmp dist-a/asi-proxy-phase-skill-v1.1.1.zip dist-b/asi-proxy-phase-skill-v1.1.1.zip
+          uv run --frozen python tools/audit_release.py --zip dist-a/asi-proxy-phase-skill-v1.1.1.zip
 
       - name: Validate the extracted skill as installed
         run: |
           mkdir -p "release install/.agents/skills"
-          unzip -q dist-a/asi-proxy-phase-skill-v1.1.0.zip -d "release install/.agents/skills"
+          unzip -q dist-a/asi-proxy-phase-skill-v1.1.1.zip -d "release install/.agents/skills"
           cd "release install/.agents/skills/asi-proxy-phase-skill"
           uv run --managed-python --python 3.11 --script scripts/doctor.py
           uv run --managed-python --python 3.11 --script scripts/query_sources.py --query "verification provenance" --kind all --limit 2
@@ -110,8 +110,8 @@ jobs:
       - name: Upload verified release files
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: asi-proxy-phase-skill-v1.1.0
+          name: asi-proxy-phase-skill-v1.1.1
           path: |
-            dist-a/asi-proxy-phase-skill-v1.1.0.zip
-            dist-a/asi-proxy-phase-skill-v1.1.0.zip.sha256
+            dist-a/asi-proxy-phase-skill-v1.1.1.zip
+            dist-a/asi-proxy-phase-skill-v1.1.1.zip.sha256
           if-no-files-found: error
