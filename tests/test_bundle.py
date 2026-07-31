@@ -314,6 +314,32 @@ class SkillBundleTests(unittest.TestCase):
             (SKILL / "LICENSE.txt").read_bytes(),
         )
 
+    def test_claude_plugin_wrapper_is_thin_and_versioned(self) -> None:
+        manifest = load_json(SKILL / ".claude-plugin" / "plugin.json")
+        self.assertEqual(
+            set(manifest),
+            {
+                "name",
+                "description",
+                "version",
+                "author",
+                "homepage",
+                "repository",
+                "license",
+            },
+        )
+        self.assertEqual(manifest["name"], "asi-proxy-phase-skill")
+        self.assertEqual(manifest["version"], "1.1.1")
+        self.assertEqual(manifest["license"], "Apache-2.0")
+        self.assertEqual(
+            manifest["repository"],
+            "https://github.com/kadubon/asi-proxy-phase-skill",
+        )
+        self.assertFalse((SKILL / "hooks").exists())
+        self.assertFalse((SKILL / "commands").exists())
+        self.assertFalse((SKILL / ".mcp.json").exists())
+        self.assertFalse((SKILL / "monitors").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

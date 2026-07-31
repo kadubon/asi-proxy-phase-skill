@@ -1,0 +1,12 @@
+{
+  "name": "asi-proxy-phase-skill",
+  "description": "Evidence-gated diagnosis and bounded improvement for long-running AI systems, grounded in pinned research and public software sources.",
+  "version": "1.1.1",
+  "author": {
+    "name": "K. Takahashi (Kadubon)",
+    "url": "https://github.com/kadubon"
+  },
+  "homepage": "https://github.com/kadubon/asi-proxy-phase-skill/wiki",
+  "repository": "https://github.com/kadubon/asi-proxy-phase-skill",
+  "license": "Apache-2.0"
+}

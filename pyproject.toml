@@ -1,6 +1,6 @@
 [project]
 name = "asi-proxy-phase-skill-development"
-version = "1.1.0"
+version = "1.1.1"
 description = "Development and validation environment for the ASI-Proxy Phase Agent Skill"
 readme = "README.md"
 requires-python = ">=3.11"

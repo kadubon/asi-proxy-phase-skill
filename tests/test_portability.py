@@ -239,12 +239,12 @@ class PortabilityTests(unittest.TestCase):
                 sys.executable,
                 str(ROOT / "tools" / "build_release.py"),
                 "--version",
-                "v1.1.0",
+                "v1.1.1",
             ]
             subprocess.run([*command, "--output-dir", first], check=True)
             subprocess.run([*command, "--output-dir", second], check=True)
-            first_zip = Path(first) / "asi-proxy-phase-skill-v1.1.0.zip"
-            second_zip = Path(second) / "asi-proxy-phase-skill-v1.1.0.zip"
+            first_zip = Path(first) / "asi-proxy-phase-skill-v1.1.1.zip"
+            second_zip = Path(second) / "asi-proxy-phase-skill-v1.1.1.zip"
             self.assertEqual(
                 hashlib.sha256(first_zip.read_bytes()).digest(),
                 hashlib.sha256(second_zip.read_bytes()).digest(),

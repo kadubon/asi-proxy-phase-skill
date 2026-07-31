@@ -1,5 +1,10 @@
 # ASI-Proxy Phase Skill
 
+[![Validate Agent Skill](https://github.com/kadubon/asi-proxy-phase-skill/actions/workflows/validate.yml/badge.svg)](https://github.com/kadubon/asi-proxy-phase-skill/actions/workflows/validate.yml)
+[![Release](https://img.shields.io/github/v/release/kadubon/asi-proxy-phase-skill)](https://github.com/kadubon/asi-proxy-phase-skill/releases/latest)
+[![Agent Skills](https://img.shields.io/badge/Agent%20Skills-open%20standard-4b5563)](https://agentskills.io/specification)
+[![skills.sh](https://skills.sh/b/kadubon/asi-proxy-phase-skill)](https://skills.sh/kadubon/asi-proxy-phase-skill)
+
 An open Agent Skill for turning K. Takahashi's research papers and public software
 repositories into evidence-gated, reproducible interventions for long-running AI systems.
 
@@ -35,6 +40,7 @@ The repository contains exactly one skill:
 ```text
 asi-proxy-phase-skill/
 ├── SKILL.md
+├── .claude-plugin/plugin.json
 ├── agents/openai.yaml
 ├── references/
 ├── scripts/
@@ -70,7 +76,28 @@ The synthesis is derived from fixed catalog titles, abstracts, and keywords. Eve
 routing label includes the rule, source field, matched span, confidence, and review
 status. It is a discovery aid, not peer review or scientific validation.
 
-## One-minute install
+## Install with one command
+
+The open-source [`skills` CLI](https://skills.sh/docs/cli) can install the canonical
+skill directory into Codex, Claude Code, Cursor, Gemini CLI, GitHub Copilot, and other
+supported agents:
+
+```text
+npx skills@1.5.21 add https://github.com/kadubon/asi-proxy-phase-skill/tree/main/asi-proxy-phase-skill
+```
+
+For a reproducible installation pinned to this distribution release:
+
+```text
+npx skills@1.5.21 add https://github.com/kadubon/asi-proxy-phase-skill/tree/v1.1.1/asi-proxy-phase-skill
+```
+
+The installer copies the same Agent Skills bundle used by the verified release. It does
+not remove the need to review the source and run `scripts/doctor.py`. The runtime remains
+Python-standard-library-only and uses `uv`; Node.js is needed only for this optional
+installer.
+
+## One-minute verified release install
 
 Install [uv](https://docs.astral.sh/uv/) first. It supplies the pinned Python runtime
 and runs every skill command without a manually managed virtual environment.
@@ -79,7 +106,7 @@ and runs every skill command without a manually managed virtual environment.
 
 ```powershell
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-$version = "v1.1.0"
+$version = "v1.1.1"
 New-Item -ItemType Directory -Force .agents\skills | Out-Null
 curl.exe -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
 curl.exe -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
@@ -94,11 +121,12 @@ uv run --managed-python --python 3.11 --script scripts/doctor.py
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-version=v1.1.0
+version=v1.1.1
 mkdir -p .agents/skills
 curl -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
 curl -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
-sha256sum --check skill.zip.sha256
+expected="$(awk 'NR == 1 {print $1}' skill.zip.sha256)"
+printf '%s  %s\n' "$expected" skill.zip | sha256sum --check -
 unzip -q skill.zip -d .agents/skills
 cd .agents/skills/asi-proxy-phase-skill
 uv run --managed-python --python 3.11 --script scripts/doctor.py
@@ -108,11 +136,12 @@ uv run --managed-python --python 3.11 --script scripts/doctor.py
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
-version=v1.1.0
+version=v1.1.1
 mkdir -p .agents/skills
 curl -fL -o skill.zip "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip"
 curl -fL -o skill.zip.sha256 "https://github.com/kadubon/asi-proxy-phase-skill/releases/download/$version/asi-proxy-phase-skill-$version.zip.sha256"
-shasum -a 256 --check skill.zip.sha256
+expected="$(awk 'NR == 1 {print $1}' skill.zip.sha256)"
+printf '%s  %s\n' "$expected" skill.zip | shasum -a 256 --check
 ditto -x -k skill.zip .agents/skills
 cd .agents/skills/asi-proxy-phase-skill
 uv run --managed-python --python 3.11 --script scripts/doctor.py
@@ -130,6 +159,23 @@ uv run --managed-python --python 3.11 --script scripts/query_sources.py --query 
 uv run --managed-python --python 3.11 --script scripts/init_packet.py intervention-packet.json --objective "Diagnose the current verification bottleneck."
 uv run --managed-python --python 3.11 --script scripts/validate_packet.py intervention-packet.json
 ```
+
+## Claude Code plugin compatibility
+
+The skill bundle includes a minimal `.claude-plugin/plugin.json` manifest so the same
+directory can be validated and submitted as a Claude Code community plugin. The wrapper
+adds identity and version metadata only. It contains no hooks, MCP servers, background
+monitors, permissions, or additional agent instructions; `SKILL.md` remains the single
+behavioral entrypoint.
+
+From a checked-out repository, Claude Code users can test the wrapper with:
+
+```text
+claude --plugin-dir ./asi-proxy-phase-skill
+```
+
+The open Agent Skills installation remains the portable default. The Claude wrapper is a
+platform-specific distribution layer, not a separate skill.
 
 ## First use
 
